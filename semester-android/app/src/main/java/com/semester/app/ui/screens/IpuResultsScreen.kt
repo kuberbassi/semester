@@ -788,7 +788,7 @@ private fun LiveIpuPortalSyncDialog(
                 }
                 .onFailure {
                     challenge = null
-                    errorMsg = it.message ?: "Could not load CAPTCHA from examweb.ggsipu.ac.in"
+                    errorMsg = friendlyIpuError(it, "Couldn't load CAPTCHA. IPU portal may be offline right now.")
                     isLoadingCaptcha = false
                 }
         }
@@ -878,7 +878,7 @@ private fun LiveIpuPortalSyncDialog(
                             onSynced(updated)
                         }.onFailure { err ->
                             isSubmitting = false
-                            errorMsg = err.message ?: "Sync failed."
+                            errorMsg = friendlyIpuError(err, "Sync failed. Please check your details and try again.")
                             loadCaptcha()
                         }
                     }
@@ -893,6 +893,24 @@ private fun LiveIpuPortalSyncDialog(
         dismissButton = { TextButton(onClick = onDismiss, enabled = !isSubmitting) { Text("Cancel") } },
         shape = RoundedCornerShape(24.dp),
     )
+}
+
+private fun friendlyIpuError(err: Throwable, fallback: String): String {
+    val raw = err.message?.trim().orEmpty()
+    val lower = raw.lowercase()
+    return when {
+        err is java.net.UnknownHostException ||
+            err is java.net.ConnectException ||
+            err is java.net.SocketTimeoutException ||
+            err is javax.net.ssl.SSLException ||
+            lower.contains("unable to resolve host") ||
+            lower.contains("failed to connect") ||
+            lower.contains("timeout") ||
+            lower.contains("connection reset") ->
+            "IPU portal is unreachable or offline right now. Please try again later."
+        raw.isBlank() -> fallback
+        else -> raw
+    }
 }
 
 @Composable

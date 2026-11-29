@@ -208,10 +208,11 @@ fun TimetableRadarScreen(
     var editingLog by remember { mutableStateOf<AttendanceLogEntry?>(null) }
 
     val todayName = remember {
-        val day = SimpleDateFormat("EEEE", Locale.ENGLISH).format(Date())
-        if (day in WEEK_DAYS) day else "Monday"
+        SimpleDateFormat("EEEE", Locale.ENGLISH).format(Date())
     }
-    var selectedDay by remember { mutableStateOf(todayName) }
+    var selectedDay by remember {
+        mutableStateOf(if (todayName in WEEK_DAYS) todayName else "Monday")
+    }
     var timetable by remember { mutableStateOf(TimetableData(semester = semester)) }
 
     // Calendar state

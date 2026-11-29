@@ -88,16 +88,16 @@ class IpuPortalClient(
         val html: String
         client.newCall(loginReq).execute().use { resp ->
             if (!resp.isSuccessful) {
-                throw IllegalStateException("IPU portal returned HTTP ${resp.code}. The university server may be busy.")
+                throw IllegalStateException("IPU portal is temporarily down or busy (HTTP ${resp.code}). Please try again later.")
             }
             html = resp.body?.string().orEmpty()
         }
         if (html.isBlank()) {
-            throw IllegalStateException("Empty login page returned by examweb.ggsipu.ac.in.")
+            throw IllegalStateException("IPU portal returned an empty page. Please try again later.")
         }
 
         val captchaSrc = findCaptchaSrc(html)
-            ?: throw IllegalStateException("Could not locate CAPTCHA image on the IPU login page.")
+            ?: throw IllegalStateException("Couldn't load CAPTCHA from IPU portal. Please try again later.")
         val captchaUrl = resolveUrl(captchaSrc, IPU_LOGIN_URL)
 
         val imgReq = Request.Builder()
@@ -115,7 +115,7 @@ class IpuPortalClient(
             bytes = resp.body?.bytes() ?: ByteArray(0)
         }
         if (bytes.size < 100 || contentType.startsWith("text/")) {
-            throw IllegalStateException("IPU portal returned an invalid CAPTCHA image. Tap refresh to retry.")
+            throw IllegalStateException("Couldn't load CAPTCHA from IPU portal. Tap refresh to try again.")
         }
 
         val (userField, passField, capField) = detectFieldNames(html)
@@ -188,7 +188,7 @@ class IpuPortalClient(
         if (!looksLoggedIn) {
             val hint = extractPortalError(homeHtml)
             throw IllegalStateException(
-                hint ?: "Login rejected by IPU ExamWeb (check Enrollment Number, Password, or exact CAPTCHA case).",
+                hint ?: "Wrong enrollment number, password, or CAPTCHA. Please check and try again.",
             )
         }
 
@@ -225,7 +225,7 @@ class IpuPortalClient(
 
         if (semestersByNum.isEmpty()) {
             throw IllegalStateException(
-                "Logged in to IPU ExamWeb successfully, but no published semester results were found yet.",
+                "Signed in, but no published semester results were found yet.",
             )
         }
 
@@ -342,12 +342,13 @@ class IpuPortalClient(
 
     private fun extractPortalError(html: String): String? {
         val candidates = listOf(
+            Regex("""class=["'](?:[^"']*\s)?message(?:\s[^"']*)?["'][^>]*>([^<]{3,180})<""", RegexOption.IGNORE_CASE),
             Regex("""class=["'][^"']*(?:error|alert|danger|msg)[^"']*["'][^>]*>([^<]{4,180})<""", RegexOption.IGNORE_CASE),
             Regex("""alert\(\s*["']([^"']{4,180})["']\s*\)""", RegexOption.IGNORE_CASE),
         )
         for (r in candidates) {
             val txt = r.find(html)?.groupValues?.getOrNull(1)?.replace(Regex("\\s+"), " ")?.trim()
-            if (!txt.isNullOrBlank()) return txt
+            if (!txt.isNullOrBlank() && !txt.equals("ERROR", ignoreCase = true)) return txt
         }
         return null
     }

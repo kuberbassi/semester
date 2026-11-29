@@ -5,13 +5,20 @@ import { useToast } from '@/components/ui/toast-context';
 import { useAuth } from '@/contexts/auth-context';
 import { getErrorMessage } from '@/utils/errors';
 
-/**
- * Direct IPU ExamWeb Portal Sync (examweb.ggsipu.ac.in):
- * - Fetches live session cookies & CAPTCHA image directly from the portal
- * - User always solves the CAPTCHA manually (zero OCR or bypass)
- * - Hashes password identically to the portal's live crypt.js before POSTing
- * - Concurrently fetches all published semesters and saves them offline to SQLite
- */
+function toSimpleIpuError(err: unknown, fallback: string): string {
+    const raw = getErrorMessage(err, fallback);
+    const lower = raw.toLowerCase();
+    if (
+        lower.includes('error sending request') ||
+        lower.includes('dns error') ||
+        lower.includes('timed out') ||
+        lower.includes('connection refused') ||
+        lower.includes('connection reset')
+    ) {
+        return 'IPU portal is unreachable or offline right now. Please try again later.';
+    }
+    return raw;
+}
 const IpuSyncPanel: React.FC<{ onDone: () => void | Promise<void> }> = ({ onDone }) => {
     const { showToast } = useToast();
     const { user, setUser } = useAuth();
@@ -40,11 +47,12 @@ const IpuSyncPanel: React.FC<{ onDone: () => void | Promise<void> }> = ({ onDone
         } catch (err) {
             setSession(null);
             if (!preserveError) {
-                const msg = getErrorMessage(
-                    err,
-                    'Could not reach examweb.ggsipu.ac.in. Check your internet connection and retry.'
+                setError(
+                    toSimpleIpuError(
+                        err,
+                        'IPU portal is unreachable or offline right now. Please try again later.'
+                    )
                 );
-                setError(msg);
             }
         } finally {
             setLoadingCaptcha(false);
@@ -85,7 +93,7 @@ const IpuSyncPanel: React.FC<{ onDone: () => void | Promise<void> }> = ({ onDone
             setCaptcha('');
             await onDone();
         } catch (err) {
-            const msg = getErrorMessage(err, 'Portal sync failed. Verify your credentials and case-sensitive CAPTCHA.');
+            const msg = toSimpleIpuError(err, 'Sync failed. Check your enrollment number, password, and CAPTCHA.');
             setError(msg);
             showToast('error', msg);
             void loadCaptcha(true);

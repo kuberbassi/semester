@@ -78,23 +78,23 @@ impl IpuSessionManager {
             .header("Accept-Language", "en-US,en;q=0.9")
             .send()
             .await
-            .map_err(|e| format!("Could not connect to examweb.ggsipu.ac.in: {}", e))?;
+            .map_err(|_| "IPU portal is unreachable or offline right now. Please try again later.".to_string())?;
 
         let status = resp.status();
         let html = resp
             .text()
             .await
-            .map_err(|e| format!("Failed to read IPU login page: {}", e))?;
+            .map_err(|_| "IPU portal connection dropped. Please try again.".to_string())?;
 
         if !status.is_success() || html.trim().is_empty() {
             return Err(format!(
-                "IPU portal returned HTTP {}. The university server may be temporarily busy.",
+                "IPU portal is temporarily down or busy (HTTP {}). Please try again later.",
                 status.as_u16()
             ));
         }
 
         let captcha_src = find_captcha_src(&html).ok_or_else(|| {
-            "Could not locate CAPTCHA image on the IPU login page. The portal may be temporarily down."
+            "Couldn't load CAPTCHA from IPU portal. It may be temporarily down."
                 .to_string()
         })?;
         let captcha_url = resolve_ipu_url(&captcha_src, IPU_LOGIN_URL);
@@ -108,7 +108,7 @@ impl IpuSessionManager {
             )
             .send()
             .await
-            .map_err(|e| format!("Failed to download CAPTCHA image: {}", e))?;
+            .map_err(|_| "Couldn't download CAPTCHA from IPU portal. Please try again.".to_string())?;
 
         let content_type = img_resp
             .headers()
@@ -216,7 +216,7 @@ impl IpuSessionManager {
             .form(&form_pairs)
             .send()
             .await
-            .map_err(|e| format!("Network error posting login to IPU portal: {}", e))?;
+            .map_err(|_| "Could not reach IPU portal while signing in. Please try again.".to_string())?;
 
         // Follow up to 6 redirects while preserving Tomcat/Spring session cookies
         let mut hops = 0;
@@ -262,7 +262,7 @@ impl IpuSessionManager {
             if let Some(msg) = extract_error_hint(&page_text) {
                 return Err(msg);
             }
-            return Err("Invalid credentials or wrong CAPTCHA. CAPTCHA is case-sensitive — please check and try again.".to_string());
+            return Err("Wrong enrollment number, password, or CAPTCHA. Please check and try again.".to_string());
         }
 
         // Obtain authenticated student home HTML (Spring Boot: `/web/student/studenthome`)
@@ -281,7 +281,7 @@ impl IpuSessionManager {
                 || is_login_page(&h)
                 || is_spring_error_page(&h)
             {
-                return Err("Portal login did not reach the student dashboard. Verify your enrollment number, password, and case-sensitive CAPTCHA.".to_string());
+                return Err("Could not open student dashboard. Check your enrollment number, password, and CAPTCHA.".to_string());
             }
             (u, h)
         };
