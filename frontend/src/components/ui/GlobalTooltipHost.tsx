@@ -435,7 +435,7 @@ export const GlobalTooltipHost: React.FC = () => {
         >
             <div
                 key={tip.id}
-                className={`max-w-[260px] px-3 py-1.5 rounded-xl bg-[#0e111b]/96 dark:bg-[#171b2a]/96 text-slate-50 border border-white/15 dark:border-indigo-300/22 text-[11px] font-semibold leading-snug tracking-tight shadow-[0_12px_30px_-8px_rgba(0,0,0,0.55)] backdrop-blur-md ${
+                className={`max-w-[260px] px-3 py-1.5 rounded-xl bg-slate-900/95 text-slate-50 border border-slate-800/80 shadow-[0_12px_30px_-8px_rgba(15,23,42,0.35)] dark:bg-[#171b2a]/95 dark:text-slate-50 dark:border-indigo-300/20 dark:shadow-[0_12px_30px_-8px_rgba(0,0,0,0.6)] text-[11px] font-semibold leading-snug tracking-tight backdrop-blur-md ${
                     coords ? 'animate-tooltip-pop' : ''
                 }`}
             >
