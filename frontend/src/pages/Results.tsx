@@ -12,27 +12,24 @@ import { desktopDb } from '@/services/desktopDb';
 import ResultsDashboard from '@/components/results/ResultsDashboard';
 import IpuSyncPanel from '@/components/results/IpuSyncPanel';
 import { isTauriDesktop } from '@/utils/platform';
+import { getIpuGradePoints } from '@/lib/ipuGrades';
+import type { IpuResultSubject, IpuResultsData, IpuSemesterResult, IpuStudentProfile } from '@/types/ipuResults';
 
-/* Official GGSIPU Ordinance 11 (CBCS 10-Point Grading Scale) */
-export const IPU_GRADE_POINTS: Record<string, number> = {
-    'O': 10, 'A+': 9, 'A': 8, 'B+': 7, 'B': 6, 'C': 5, 'C+': 5, 'P': 4, 'F': 0, 'Ab': 0, 'I': 0,
-};
-
-function calcSGPA(subjects: any[]): number {
+function calcSGPA(subjects: IpuResultSubject[]): number {
     const valid = subjects.filter((s) => !s.is_pending && s.grade !== '-' && Number(s.credits || 0) > 0);
     if (!valid.length) return 0;
-    const totalCr = valid.reduce((a: number, s: any) => a + Number(s.credits || 0), 0);
-    const totalPt = valid.reduce((a: number, s: any) => {
+    const totalCr = valid.reduce((a, s) => a + Number(s.credits || 0), 0);
+    const totalPt = valid.reduce((a, s) => {
         const gp = s.grade_point !== null && s.grade_point !== undefined
             ? Number(s.grade_point)
-            : (IPU_GRADE_POINTS[String(s.grade || '').toUpperCase()] ?? 0);
+            : getIpuGradePoints(s.grade);
         return a + Number(s.credits || 0) * gp;
     }, 0);
     return totalCr > 0 ? parseFloat((totalPt / totalCr).toFixed(2)) : 0;
 }
 
 /** Official GGSIPU Ordinance 11 credit-weighted CGPA across ALL semesters */
-function calcCreditWeightedCGPA(semesters: any[]): number {
+function calcCreditWeightedCGPA(semesters: IpuSemesterResult[]): number {
     let totalCr = 0;
     let totalWeightedPts = 0;
     for (const sem of semesters) {
@@ -42,7 +39,7 @@ function calcCreditWeightedCGPA(semesters: any[]): number {
             if (cr <= 0) continue;
             const gp = s.grade_point !== null && s.grade_point !== undefined
                 ? Number(s.grade_point)
-                : (IPU_GRADE_POINTS[String(s.grade || '').toUpperCase()] ?? 0);
+                : getIpuGradePoints(s.grade);
             totalCr += cr;
             totalWeightedPts += cr * gp;
         }
@@ -51,7 +48,7 @@ function calcCreditWeightedCGPA(semesters: any[]): number {
 }
 
 function gradeBgClass(grade: string): string {
-    const pt = IPU_GRADE_POINTS[grade];
+    const pt = getIpuGradePoints(grade);
     if (pt === undefined || pt === 0) return 'bg-rose-500/12 text-rose-500 dark:text-rose-400 border border-rose-500/25';
     if (pt >= 9) return 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-300 border border-emerald-500/25';
     if (pt >= 7) return 'bg-indigo-500/12 text-indigo-600 dark:text-indigo-300 border border-indigo-500/25';
@@ -81,7 +78,7 @@ function isLabSubject(name: string, credits: number) {
     return credits <= 1 || upper.includes('LAB') || upper.includes('PRACTICAL') || upper.includes('WORKSHOP') || upper.includes('SEMINAR') || upper.includes('VIVA');
 }
 
-function getSubjectMarks(subject: any) {
+function getSubjectMarks(subject: IpuResultSubject) {
     const name = subject.name || subject.subject_name || '';
     const credits = parseNumeric(subject.credits) ?? 3;
     const isLab = isLabSubject(name, credits);
@@ -125,7 +122,7 @@ function formatDeclaredDate(value: unknown): string | null {
     return parsed.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-function buildBatchLabel(info: any): string {
+function buildBatchLabel(info: { batch?: unknown }): string {
     const raw = String(info?.batch || '').trim();
     if (!raw) return '—';
     if (/^\d{4}-\d{2}$/.test(raw)) return raw;
@@ -136,23 +133,23 @@ function buildBatchLabel(info: any): string {
     return raw;
 }
 
-function normalizeProfileInfo(info: any) {
+function normalizeProfileInfo(info: Record<string, unknown>): IpuStudentProfile {
     return {
-        name: info?.name || info?.stname || '',
-        roll_no: info?.roll_no || info?.nrollno || info?.enrollment_number || '',
-        father: info?.father || '',
-        mother: info?.mother || '',
-        gender: info?.gender || '',
-        email: info?.email || '',
-        phone: info?.phone || info?.mobno || '',
-        batch: info?.batch || info?.byoa || '',
-        admission_year: info?.admission_year || info?.yoa || '',
-        institution: info?.institution || info?.iname || '',
-        programme: info?.programme || info?.prgname || '',
+        name: String(info.name || info.stname || ''),
+        roll_no: String(info.roll_no || info.nrollno || info.enrollment_number || ''),
+        father: String(info.father || ''),
+        mother: String(info.mother || ''),
+        gender: String(info.gender || ''),
+        email: String(info.email || ''),
+        phone: String(info.phone || info.mobno || ''),
+        batch: String(info.batch || info.byoa || ''),
+        admission_year: String(info.admission_year || info.yoa || ''),
+        institution: String(info.institution || info.iname || ''),
+        programme: String(info.programme || info.prgname || ''),
     };
 }
 
-function getSubjectPercentage(subject: any) {
+function getSubjectPercentage(subject: IpuResultSubject) {
     const { total, maxMarks } = getSubjectMarks(subject);
     if (!maxMarks) return 0;
     return Math.round((total / maxMarks) * 100);
@@ -171,7 +168,7 @@ const Results: React.FC = () => {
     });
 
     const [step, setStep] = useState<Step>('loading');
-    const [results, setResults] = useState<any | null>(null);
+    const [results, setResults] = useState<IpuResultsData | null>(null);
     const [selectedSem, setSelectedSem] = useState<string>('overall');
     const [lastUpdated, setLastUpdated] = useState<string | null>(null);
 
@@ -213,14 +210,15 @@ const Results: React.FC = () => {
             if (!isTauriDesktop()) return;
             try {
                 const updated = await desktopDb.updateResultSubjectCredit(semester, code, name, credits);
-                if (updated && typeof updated === 'object') {
-                    setResults(updated);
-                    setLastUpdated((updated as any).last_updated || null);
+                if (updated && Array.isArray(updated.semesters)) {
+                    const updatedResults = updated as unknown as IpuResultsData;
+                    setResults(updatedResults);
+                    setLastUpdated(updatedResults.last_updated || null);
                 }
                 notifyDesktopMutation();
                 showToast('success', `Updated ${code || name} to ${credits} credit${credits === 1 ? '' : 's'}`);
-            } catch (e: any) {
-                showToast('error', e?.message || 'Failed to update subject credits');
+            } catch (e: unknown) {
+                showToast('error', e instanceof Error ? e.message : 'Failed to update subject credits');
             }
         },
         [showToast]
@@ -236,8 +234,8 @@ const Results: React.FC = () => {
                 'success',
                 out.savedToDownloads ? `Saved ${out.filename} to Downloads` : `Downloaded ${out.filename}`
             );
-        } catch (e: any) {
-            showToast('error', 'PDF export failed: ' + (e?.message || 'Unknown error'));
+        } catch (e: unknown) {
+            showToast('error', 'PDF export failed: ' + (e instanceof Error ? e.message : 'Unknown error'));
         } finally {
             setPdfLoading(false);
             setShowPdfModal(false);
@@ -247,21 +245,21 @@ const Results: React.FC = () => {
     const metrics = useMemo(() => {
         if (!results?.semesters?.length) return null;
         const sems = results.semesters;
-        const cgpa = results.cgpa ? parseFloat(results.cgpa) : calcCreditWeightedCGPA(sems);
-        const allSubjects = sems.flatMap((s: any) => (s.subjects || []).map((sub: any) => ({ ...sub, _semester: s.semester_num ?? s.semester })));
-        const completedSubjects = allSubjects.filter((s: any) => !s.is_pending && s.grade !== '-');
-        const totalCredits = completedSubjects.reduce((a: number, sub: any) => a + (Number(sub.credits || 0) || 0), 0);
-        const totalGradePoints = completedSubjects.reduce((a: number, sub: any) => {
+        const cgpa = results.cgpa ? parseFloat(String(results.cgpa)) : calcCreditWeightedCGPA(sems);
+        const allSubjects = sems.flatMap((s) => s.subjects.map((sub) => ({ ...sub, _semester: s.semester_num ?? s.semester })));
+        const completedSubjects = allSubjects.filter((s) => !s.is_pending && s.grade !== '-');
+        const totalCredits = completedSubjects.reduce((a, sub) => a + (Number(sub.credits || 0) || 0), 0);
+        const totalGradePoints = completedSubjects.reduce((a, sub) => {
             const cr = Number(sub.credits || 0) || 0;
             const gp = sub.grade_point !== null && sub.grade_point !== undefined
                 ? Number(sub.grade_point)
-                : (IPU_GRADE_POINTS[String(sub.grade || '').toUpperCase()] ?? 0);
+                : getIpuGradePoints(sub.grade);
             return a + cr * gp;
         }, 0);
-        const totalMarks = completedSubjects.reduce((a: number, s: any) => a + getSubjectMarks(s).total, 0);
-        const totalMaxMarks = completedSubjects.reduce((a: number, s: any) => a + getSubjectMarks(s).maxMarks, 0);
+        const totalMarks = completedSubjects.reduce((a, s) => a + getSubjectMarks(s).total, 0);
+        const totalMaxMarks = completedSubjects.reduce((a, s) => a + getSubjectMarks(s).maxMarks, 0);
         const passRate = completedSubjects.length
-            ? Math.round((completedSubjects.filter((s: any) => (IPU_GRADE_POINTS[s.grade] ?? 0) >= 4).length / completedSubjects.length) * 100)
+            ? Math.round((completedSubjects.filter((s) => getIpuGradePoints(s.grade) >= 4).length / completedSubjects.length) * 100)
             : 0;
         const academicScore = totalMaxMarks > 0 ? Math.round((totalMarks / totalMaxMarks) * 1000) / 10 : 0;
         return {
@@ -280,25 +278,25 @@ const Results: React.FC = () => {
 
     const semMetrics = useMemo(() => {
         if (!results?.semesters?.length || selectedSem === 'overall') return null;
-        const sem = results.semesters.find((s: any) => String(s.semester_num ?? s.semester) === String(selectedSem));
+        const sem = results.semesters.find((s) => String(s.semester_num ?? s.semester) === String(selectedSem));
         if (!sem) return null;
         const subjects = sem.subjects || [];
-        const completedSubjects = subjects.filter((s: any) => !s.is_pending && s.grade !== '-');
-        const sgpa = sem.sgpa ? parseFloat(sem.sgpa) : calcSGPA(subjects);
-        const totalCredits = completedSubjects.reduce((a: number, s: any) => a + (Number(s.credits || 0) || 0), 0);
-        const totalGradePoints = completedSubjects.reduce((a: number, s: any) => {
+        const completedSubjects = subjects.filter((s) => !s.is_pending && s.grade !== '-');
+        const sgpa = sem.sgpa ? parseFloat(String(sem.sgpa)) : calcSGPA(subjects);
+        const totalCredits = completedSubjects.reduce((a, s) => a + (Number(s.credits || 0) || 0), 0);
+        const totalGradePoints = completedSubjects.reduce((a, s) => {
             const cr = Number(s.credits || 0) || 0;
             const gp = s.grade_point !== null && s.grade_point !== undefined
                 ? Number(s.grade_point)
-                : (IPU_GRADE_POINTS[String(s.grade || '').toUpperCase()] ?? 0);
+                : getIpuGradePoints(s.grade);
             return a + cr * gp;
         }, 0);
-        const totalMarks = completedSubjects.reduce((a: number, s: any) => a + getSubjectMarks(s).total, 0);
-        const totalMaxMarks = completedSubjects.reduce((a: number, s: any) => a + getSubjectMarks(s).maxMarks, 0);
+        const totalMarks = completedSubjects.reduce((a, s) => a + getSubjectMarks(s).total, 0);
+        const totalMaxMarks = completedSubjects.reduce((a, s) => a + getSubjectMarks(s).maxMarks, 0);
         const passRate = completedSubjects.length
-            ? Math.round((completedSubjects.filter((s: any) => (IPU_GRADE_POINTS[s.grade] ?? 0) >= 4).length / completedSubjects.length) * 100)
+            ? Math.round((completedSubjects.filter((s) => getIpuGradePoints(s.grade) >= 4).length / completedSubjects.length) * 100)
             : 0;
-        const pendingSubjects = subjects.filter((s: any) => s.is_pending || s.grade === '-').length;
+        const pendingSubjects = subjects.filter((s) => s.is_pending || s.grade === '-').length;
         return {
             sgpa,
             passRate,
@@ -322,20 +320,21 @@ const Results: React.FC = () => {
     const currentSubjects = useMemo(() => {
         if (!results?.semesters) return [];
         if (selectedSem === 'overall') {
-            return results.semesters.flatMap((s: any) =>
-                (s.subjects || []).map((sub: any) => ({ ...sub, _semester: s.semester_num ?? s.semester }))
+            return results.semesters.flatMap((s) =>
+                s.subjects.map((sub) => ({ ...sub, _semester: s.semester_num ?? s.semester }))
             );
         }
-        const sem = results.semesters.find((s: any) => String(s.semester_num ?? s.semester) === String(selectedSem));
-        return (sem?.subjects || []).map((sub: any) => ({ ...sub, _semester: sem.semester_num ?? sem.semester }));
+        const sem = results.semesters.find((s) => String(s.semester_num ?? s.semester) === String(selectedSem));
+        if (!sem) return [];
+        return sem.subjects.map((sub) => ({ ...sub, _semester: sem.semester_num ?? sem.semester }));
     }, [results, selectedSem]);
 
     const currentSemesterMeta = useMemo(() => {
         if (!results?.semesters?.length || selectedSem === 'overall') return null;
-        const semester = results.semesters.find((s: any) => String(s.semester_num ?? s.semester) === String(selectedSem));
+        const semester = results.semesters.find((s) => String(s.semester_num ?? s.semester) === String(selectedSem));
         const subjects = semester?.subjects || [];
-        const declaredDate = subjects.find((subject: any) => subject?.declared_date)?.declared_date || null;
-        const examSession = subjects.find((subject: any) => subject?.exam_session)?.exam_session || null;
+        const declaredDate = subjects.find((subject) => subject.declared_date)?.declared_date || null;
+        const examSession = subjects.find((subject) => subject.exam_session)?.exam_session || null;
         if (!declaredDate && !examSession) return null;
         return {
             declaredDate: formatDeclaredDate(declaredDate),
@@ -362,7 +361,7 @@ const Results: React.FC = () => {
             <PageHeader
                 title="Results"
                 icon={Award}
-                badge={results?.cgpa ? `CGPA ${parseFloat(results.cgpa).toFixed(2)}` : undefined}
+                badge={results?.cgpa ? `CGPA ${parseFloat(String(results.cgpa)).toFixed(2)}` : undefined}
                 actions={
                     step === 'results' && results ? (
                         <div className="flex items-center gap-2">
@@ -476,10 +475,10 @@ const Results: React.FC = () => {
                             <div className="flex flex-col gap-1.5">
                                 {[
                                     { label: 'All Semesters (Complete Transcript)', val: 'overall' },
-                                    ...(results?.semesters || []).map((s: any) => {
+                                    ...(results?.semesters || []).map((s) => {
                                         const num = s.semester_num ?? s.semester;
                                         return {
-                                            label: `${s.semester_label || `Semester ${num}`} (SGPA ${parseFloat(s.sgpa || '0').toFixed(2)})`,
+                                            label: `${s.semester_label || `Semester ${num}`} (SGPA ${parseFloat(String(s.sgpa || '0')).toFixed(2)})`,
                                             val: String(num),
                                         };
                                     }),

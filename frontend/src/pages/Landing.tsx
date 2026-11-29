@@ -17,6 +17,7 @@ import { WhatIfBunkSimulator } from '@/components/dashboard/WhatIfBunkSimulator'
 import { LivePeriodRadarWidget } from '@/components/dashboard/LivePeriodRadarWidget';
 import { enableDevTestMode } from '@/utils/devTestData';
 import { ClickSpark, FuseButton, SloshGauge } from '@/components/react-bits';
+import type { Subject } from '@/types';
 
 const Landing: React.FC = () => {
     const { isAuthenticated } = useAuth();
@@ -274,7 +275,7 @@ const Landing: React.FC = () => {
                                         semester: 5,
                                         attended: 38,
                                         total: 42,
-                                    } as any,
+                                    } as Subject,
                                 ]}
                                 onMarkAttendance={() => {}}
                             />

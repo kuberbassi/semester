@@ -17,10 +17,11 @@ pub fn validate_external_url(raw: &str) -> Result<String, String> {
         return Err("External URL is empty or exceeds maximum safe length.".to_string());
     }
     if trimmed.chars().any(|c| c.is_control() || c == '\\') {
-        return Err("External URL contains disallowed control or backslash characters.".to_string());
+        return Err(
+            "External URL contains disallowed control or backslash characters.".to_string(),
+        );
     }
-    let parsed = reqwest::Url::parse(trimmed)
-        .map_err(|_| "Malformed external URL.".to_string())?;
+    let parsed = reqwest::Url::parse(trimmed).map_err(|_| "Malformed external URL.".to_string())?;
 
     match parsed.scheme() {
         "https" | "http" => {
@@ -37,7 +38,9 @@ pub fn validate_external_url(raw: &str) -> Result<String, String> {
             }
         }
         _ => {
-            return Err("Only http://, https://, and mailto: URLs can be opened externally.".to_string());
+            return Err(
+                "Only http://, https://, and mailto: URLs can be opened externally.".to_string(),
+            );
         }
     }
 

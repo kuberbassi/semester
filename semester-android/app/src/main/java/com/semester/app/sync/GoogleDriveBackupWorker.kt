@@ -13,7 +13,6 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.semester.app.core.WorkspaceRepository
 import com.semester.app.notifications.ScheduleAlertManager
-import com.semester.app.widget.SemesterGlanceWidget
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -23,7 +22,7 @@ import java.util.concurrent.TimeUnit
  * Super-light, battery-respectful background sync scheduler:
  * - Periodic 30-minute safety sync when connected & battery not low
  * - 5-second debounced immediate push so edits made right before closing the app
- *   or from the Home Screen Widget still upload reliably with zero data loss.
+ *   or from the foreground app still upload reliably with zero data loss.
  */
 object SyncScheduler {
 
@@ -77,7 +76,7 @@ object SyncScheduler {
 /**
  * Lightweight background worker that maintains an incremental local backup snapshot,
  * runs conflict-free 2-way Google Drive sync when connected, and keeps the Home Screen
- * Widget and daily class schedule notifications fresh.
+ * Daily class schedule notifications fresh.
  */
 class GoogleDriveBackupWorker(
     appContext: Context,
@@ -113,8 +112,7 @@ class GoogleDriveBackupWorker(
                 }
             }
 
-            // Keep Home Screen Widget & today's class schedule alerts in sync with latest state
-            SemesterGlanceWidget.refreshAll(applicationContext)
+            // Keep today's class schedule alerts in sync with the latest local timetable.
             ScheduleAlertManager.rescheduleToday(applicationContext)
 
             Result.success()

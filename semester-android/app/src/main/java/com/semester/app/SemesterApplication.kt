@@ -7,7 +7,6 @@ import com.semester.app.core.WorkspaceRepository
 import com.semester.app.notifications.ScheduleAlertManager
 import com.semester.app.sync.GoogleDriveSyncEngine
 import com.semester.app.sync.SyncScheduler
-import com.semester.app.widget.SemesterGlanceWidget
 import java.io.File
 import java.io.PrintWriter
 import java.io.StringWriter
@@ -28,10 +27,9 @@ class SemesterApplication : Application() {
         // Lightweight 30-min battery-aware background sync protection
         SyncScheduler.ensurePeriodicSync(this)
 
-        // Clean schedule-only class alerts + home screen widget hydration
+        // Initialize schedule-only class alerts.
         ScheduleAlertManager.ensureChannel(this)
         ScheduleAlertManager.rescheduleAsync(this)
-        SemesterGlanceWidget.refreshAsync(this)
     }
 
     /**

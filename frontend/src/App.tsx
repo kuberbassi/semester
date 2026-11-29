@@ -1,8 +1,6 @@
 import React, { lazy, Suspense, useEffect } from 'react';
-import { GoogleOAuthProvider } from '@react-oauth/google';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from './queryClient';
-import { Analytics as VercelAnalytics } from "@vercel/analytics/react";
 
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './contexts/AuthContext';
@@ -18,7 +16,6 @@ import { attendanceService } from './services/attendance.service';
 import './index.css';
 
 // Hooks
-import { useAutoUpdate } from './hooks/useAutoUpdate';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { useHaptics } from './hooks/useHaptics';
 
@@ -216,8 +213,25 @@ const KeyboardShortcutsProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 const AppContent: React.FC = () => {
   const { isAuthenticated } = useAuth();
   const { currentSemester } = useSemester();
-  useAutoUpdate();
   useHaptics();
+
+  useEffect(() => {
+    if (!isTauriDesktop()) return;
+    const timer = window.setTimeout(() => {
+      void import('./services/desktopUpdater').then(async ({ checkDesktopUpdate, isDesktopUpdateCheckDue }) => {
+        if (!isDesktopUpdateCheckDue()) return;
+        const update = await checkDesktopUpdate();
+        if (update) {
+          window.dispatchEvent(new CustomEvent('global-toast', {
+            detail: { type: 'info', message: `Semester ${update.version} is available in Settings → Data.` },
+          }));
+        }
+      }).catch(() => {
+        // Startup checks are silent if offline; Settings offers a visible manual retry.
+      });
+    }, 2500);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     // A cached identity is set provisionally while /auth/me is in flight.
@@ -243,42 +257,33 @@ const AppContent: React.FC = () => {
         <AppRoutes />
       </Suspense>
       <GlobalTooltipHost />
-      {import.meta.env.PROD && !isTauriDesktop() && !['localhost', '127.0.0.1'].includes(window.location.hostname) && <VercelAnalytics />}
     </div>
   );
 };
 
 // ── Root App ──────────────────────────────────────────────────────────────────
 
-const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || 'missing-client-id';
-
 const App: React.FC = () => {
-  if (GOOGLE_CLIENT_ID === 'missing-client-id') {
-    console.warn('Missing VITE_GOOGLE_CLIENT_ID. Google Login will not work. Please configure the frontend environment before starting the app.');
-  }
-
   return (
-    <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>
-      <QueryClientProvider client={queryClient}>
-        <BrowserRouter>
-          <ThemeProvider>
-            <AuthProvider>
-              <SemesterProvider>
-                <ToastProvider>
-                  <ConfirmProvider>
-                    <ErrorBoundary>
-                      <KeyboardShortcutsProvider>
-                        <AppContent />
-                      </KeyboardShortcutsProvider>
-                    </ErrorBoundary>
-                  </ConfirmProvider>
-                </ToastProvider>
-              </SemesterProvider>
-            </AuthProvider>
-          </ThemeProvider>
-        </BrowserRouter>
-      </QueryClientProvider>
-    </GoogleOAuthProvider>
+    <QueryClientProvider client={queryClient}>
+      <BrowserRouter>
+        <ThemeProvider>
+          <AuthProvider>
+            <SemesterProvider>
+              <ToastProvider>
+                <ConfirmProvider>
+                  <ErrorBoundary>
+                    <KeyboardShortcutsProvider>
+                      <AppContent />
+                    </KeyboardShortcutsProvider>
+                  </ErrorBoundary>
+                </ConfirmProvider>
+              </ToastProvider>
+            </SemesterProvider>
+          </AuthProvider>
+        </ThemeProvider>
+      </BrowserRouter>
+    </QueryClientProvider>
   );
 };
 

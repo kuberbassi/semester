@@ -11,7 +11,6 @@
   <meta name="theme-color" content="#07080d" media="(prefers-color-scheme: dark)" />
   <meta name="theme-color" content="#f6f7fb" media="(prefers-color-scheme: light)" />
   <link rel="canonical" href="https://semester.kuberbassi.com/" />
-  <link rel="manifest" href="./site.webmanifest" />
   <link rel="alternate" type="text/plain" title="LLMs Summary" href="https://semester.kuberbassi.com/llms.txt" />
 
   <meta property="og:type" content="website" />
@@ -128,7 +127,7 @@
       <a href="#top" class="brand" aria-label="Semester home">
         <img src="./brand-logo.svg" alt="Semester logo" width="28" height="28" />
         <span>Semester</span>
-        <span class="brand-tag tabular" id="nav-version">v1.0.0</span>
+        <span class="brand-tag tabular" id="nav-version">Latest</span>
       </a>
 
       <nav class="nav-links" aria-label="Primary navigation">
@@ -186,7 +185,7 @@
         <div class="hero-head">
           <a href="https://github.com/kuberbassi/semester/releases/latest" target="_blank" rel="noopener noreferrer" class="release-pill" id="hero-release-pill">
             <span class="status-dot" aria-hidden="true"></span>
-            <span id="hero-release-text">Latest release v1.0.0 · Windows x64 &amp; Android</span>
+            <span id="hero-release-text">Windows x64 &amp; Android installers</span>
           </a>
 
           <h1>
@@ -211,7 +210,7 @@
           </div>
 
           <div class="hero-meta-strip tabular">
-            <span id="primary-download-meta">Windows 10 / 11 (x64) · NSIS Setup (~5.8 MB)</span>
+            <span id="primary-download-meta">Windows 10 / 11 (x64) · Choose the current installer on GitHub</span>
             <span class="meta-sep" aria-hidden="true"></span>
             <span>Local SQLite (&lt;1 ms)</span>
             <span class="meta-sep" aria-hidden="true"></span>
@@ -475,9 +474,9 @@
               <h3>Windows (x64)</h3>
               <p>Native Tauri v2 + Rust desktop installer. Current-user setup requiring no administrator privileges.</p>
               <ul class="spec-list tabular">
-                <li><span>Package</span><strong class="mono" id="win-filename">Semester_1.0.0_x64-setup.exe</strong></li>
+                <li><span>Package</span><strong class="mono" id="win-filename">Latest Windows installer on GitHub</strong></li>
                 <li><span>Architecture</span><strong>Windows 10 / 11 (64-bit)</strong></li>
-                <li><span>Size</span><strong id="win-size">~5.8 MB</strong></li>
+                <li><span>Size</span><strong id="win-size">Shown on release page</strong></li>
                 <li><span>Storage</span><strong>Local SQLite + DPAPI</strong></li>
               </ul>
             </div>
@@ -485,8 +484,8 @@
               <a id="win-download-btn" href="https://github.com/kuberbassi/semester/releases/latest" class="btn btn-primary">
                 Download Windows Installer
               </a>
-              <a id="win-portable-link" href="https://github.com/kuberbassi/semester/releases/latest" target="_blank" rel="noopener noreferrer" class="dl-sublink">
-                Also available as standalone portable .exe
+              <a id="win-assets-link" href="https://github.com/kuberbassi/semester/releases/latest" target="_blank" rel="noopener noreferrer" class="dl-sublink">
+                  View all Windows assets on GitHub Releases
               </a>
             </div>
           </article>
@@ -506,9 +505,9 @@
               <h3>Android (APK)</h3>
               <p>Native Kotlin application powered by the same compiled Rust core and Google Drive AppData sync schema.</p>
               <ul class="spec-list tabular">
-                <li><span>Package</span><strong class="mono" id="android-filename">Semester-v1.0.0-android.apk</strong></li>
+                <li><span>Package</span><strong class="mono" id="android-filename">Latest Android APK on GitHub</strong></li>
                 <li><span>Architecture</span><strong>ARM64-v8a / x86_64</strong></li>
-                <li><span>Size</span><strong id="android-size">~24 MB</strong></li>
+                <li><span>Size</span><strong id="android-size">Shown on release page</strong></li>
                 <li><span>Minimum OS</span><strong>Android 8.0 (API 26)+</strong></li>
               </ul>
             </div>
@@ -536,8 +535,8 @@
               <h3>Release Archive</h3>
               <p>Browse every tagged version, inspect release notes, verify file hashes, or compile from source yourself.</p>
               <ul class="spec-list tabular">
-                <li><span>Latest Tag</span><strong class="mono" id="release-tag">v1.0.0</strong></li>
-                <li><span>Published</span><strong id="release-date">Latest build</strong></li>
+                <li><span>Latest Tag</span><strong class="mono" id="release-tag">Latest</strong></li>
+                <li><span>Published</span><strong id="release-date">See GitHub Releases</strong></li>
                 <li><span>License</span><strong>MIT Open Source</strong></li>
                 <li><span>Build Stack</span><strong>Rust · Tauri v2 · React</strong></li>
               </ul>
@@ -663,7 +662,7 @@
             <ol class="steps-list">
               <li>
                 <span class="step-num">1</span>
-                <span>Download <strong class="mono" id="guide-win-file">Semester_1.0.0_x64-setup.exe</strong> from the official GitHub Release above.</span>
+                <span>Choose the Windows installer from the official GitHub Release above.</span>
               </li>
               <li>
                 <span class="step-num">2</span>
@@ -676,7 +675,7 @@
             </ol>
 
             <div class="code-box">
-              <code id="hash-cmd">Get-FileHash "$env:USERPROFILE\Downloads\Semester_1.0.0_x64-setup.exe" -Algorithm SHA256</code>
+              <code id="hash-cmd">Get-FileHash "$env:USERPROFILE\Downloads\YOUR-INSTALLER.exe" -Algorithm SHA256</code>
               <button type="button" class="copy-btn" id="copy-hash-btn">Copy</button>
             </div>
           </div>
@@ -686,7 +685,7 @@
             <ol class="steps-list">
               <li>
                 <span class="step-num">1</span>
-                <span>Download the latest <strong class="mono">Semester-v1.0.0-android.apk</strong> directly onto your Android device.</span>
+                <span>Choose the latest Android APK from the official GitHub Release.</span>
               </li>
               <li>
                 <span class="step-num">2</span>

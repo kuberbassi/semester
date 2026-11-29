@@ -1,5 +1,4 @@
-import React, { useState } from 'react';
-import { GoogleLogin } from '@react-oauth/google';
+import React from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useAuth } from '@/contexts/auth-context';
@@ -7,13 +6,11 @@ import { useTheme } from '@/contexts/theme-context';
 import { usePageMeta } from '@/hooks/usePageMeta';
 import { getCopyrightYears } from '@/utils/copyright';
 import { Sun, Moon, ArrowLeft, Terminal } from 'lucide-react';
-import { getErrorMessage } from '@/utils/errors';
 import BrandLogo from '@/components/ui/BrandLogo';
 
 const Login: React.FC = () => {
-    const { loginWithGoogle, loginAsDevTestUser } = useAuth();
+    const { loginAsDevTestUser } = useAuth();
     const { theme, toggleTheme } = useTheme();
-    const [error, setError] = useState<string | null>(null);
 
     usePageMeta({
         title: 'Semester | Student Center',
@@ -88,51 +85,17 @@ const Login: React.FC = () => {
                                 Student Workspace
                             </p>
                             <p className="text-xs text-on-surface-variant mt-2 font-medium">
-                                Sign in with your Google account to sync your workspace
+                                Preview the interface in your browser. Installed apps keep your workspace on-device.
                             </p>
                         </motion.div>
 
-                        {/* Google Login Component */}
+                        {/* Browser-only UI preview; installed apps open the local workspace directly. */}
                         <motion.div
                             initial={{ opacity: 0, y: 6 }}
                             animate={{ opacity: 1, y: 0 }}
                             transition={{ delay: 0.18, duration: 0.3 }}
                             className="flex flex-col items-center gap-4 relative z-20"
                         >
-                            <div className="hover:scale-[1.01] transition-transform duration-200">
-                                <GoogleLogin
-                                    onSuccess={async (credentialResponse) => {
-                                        setError(null);
-                                        try {
-                                            if (!credentialResponse.credential) throw new Error('No credential received');
-                                            await loginWithGoogle(credentialResponse.credential);
-                                        } catch (err: unknown) {
-                                            console.error('Backend login failed:', err);
-                                            const errMsg = getErrorMessage(err, 'Login failed. Please try again.');
-                                            setError(errMsg);
-                                        }
-                                    }}
-                                    onError={() => {
-                                        console.error('Google Login Failed');
-                                        setError('Auth provider failed. Please try again.');
-                                    }}
-                                    theme={theme === 'dark' ? 'filled_black' : 'outline'}
-                                    size="large"
-                                    width={280}
-                                    text="continue_with"
-                                    shape="circle"
-                                />
-                            </div>
-                            {error && (
-                                <motion.p
-                                    initial={{ opacity: 0, y: -6 }}
-                                    animate={{ opacity: 1, y: 0 }}
-                                    className="text-rose-500 text-xs font-semibold mt-1 bg-rose-500/10 border border-rose-500/20 py-2.5 px-4 rounded-2xl w-full text-center"
-                                >
-                                    {error}
-                                </motion.p>
-                            )}
-
                             <div className="w-full flex items-center gap-3 my-1">
                                 <div className="flex-1 h-px bg-on-surface/10" />
                                 <span className="text-[10px] font-bold uppercase tracking-wider text-on-surface-variant/70">Local Preview</span>

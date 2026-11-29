@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { usePageMeta } from '@/hooks/usePageMeta';
 import { motion, AnimatePresence } from 'framer-motion';
 import { createPortal } from 'react-dom';
@@ -7,13 +7,13 @@ import {
     CheckCircle2, Circle, X, GripVertical, Pencil,
     Check, Eye, Bold, Italic, Underline as UnderlineIcon,
     AlignLeft, AlignCenter, AlignRight, List, ListOrdered,
-    Image as ImageIcon, MoreHorizontal, RotateCcw, PenTool, Bot,
-    GraduationCap, CalendarClock, BellRing
+    Image as ImageIcon, MoreHorizontal, Undo2,
+    GraduationCap, CalendarClock, BellRing, Archive, ArchiveRestore,
+    Heading1, Heading2, Quote, Code2, Strikethrough, Link as LinkIcon, Redo2
 } from 'lucide-react';
 import { useToast } from '@/components/ui/toast-context';
 import { HoldButton, RubberSegment, CometDial } from '@/components/react-bits';
 import PageHeader from '@/components/ui/PageHeader';
-import api from '@/services/api';
 import { notesHttp } from '@/services/notesHttp';
 import { attendanceService } from '@/services/attendance.service';
 import { useSemester } from '@/contexts/semester-context';
@@ -21,8 +21,6 @@ import type { Subject } from '@/types';
 import { useQueryClient } from '@tanstack/react-query';
 import { useConfirm } from '@/contexts/confirm-context';
 import { isDevTestMode, loadDevNotes, saveDevNotes } from '@/utils/devTestData';
-import { isTauriDesktop } from '@/utils/platform';
-import { desktopDb } from '@/services/desktopDb';
 
 // ── dnd-kit ──────────────────────────────────────────────────────────────────
 import {
@@ -58,6 +56,23 @@ interface TodoItem {
     exam_date?: string;
 }
 
+function normalizeExamDate(value?: string): string {
+    const match = value?.trim().match(/^(\d{4}-\d{2}-\d{2})(?:$|T)/);
+    if (!match) return '';
+    const [year, month, day] = match[1].split('-').map(Number);
+    const date = new Date(year, month - 1, day);
+    return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day
+        ? match[1]
+        : '';
+}
+
+function examDateSortValue(value?: string): number {
+    const date = normalizeExamDate(value);
+    if (!date) return Number.POSITIVE_INFINITY;
+    const [year, month, day] = date.split('-').map(Number);
+    return new Date(year, month - 1, day).getTime();
+}
+
 interface ExamCountdown {
     daysLeft: number;
     label: string;
@@ -66,8 +81,9 @@ interface ExamCountdown {
 }
 
 function getExamCountdown(isoDate?: string): ExamCountdown | null {
-    if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate.trim())) return null;
-    const [y, m, d] = isoDate.trim().split('-').map(Number);
+    const normalizedDate = normalizeExamDate(isoDate);
+    if (!normalizedDate) return null;
+    const [y, m, d] = normalizedDate.split('-').map(Number);
     const examDay = new Date(y, m - 1, d);
     if (Number.isNaN(examDay.getTime())) return null;
     const now = new Date();
@@ -97,11 +113,14 @@ interface Note {
     todos: TodoItem[];
     is_pinned: boolean;
     is_archived: boolean;
+    archive_updated_at?: string;
     created_at: string;
     updated_at: string;
     color?: string;
     category?: string;
 }
+
+const isTemporaryNoteId = (id: string) => id.startsWith('temp-') || id.startsWith('dev-note-');
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Sortable Todo Row
@@ -245,25 +264,10 @@ const ToolbarBtn: React.FC<{ active?: boolean; onClick: () => void; title?: stri
 
 interface NoteToolbarProps {
     editor: Editor;
-    loadingAi: boolean;
-    hasAiDraft: boolean;
-    onAiAction: (action: 'reformat' | 'improve' | 'custom', customPrompt?: string) => void;
-    onAiUndo: () => void;
-    onAiKeep: () => void;
 }
 
-const NoteToolbar: React.FC<NoteToolbarProps> = ({
-    editor,
-    loadingAi,
-    hasAiDraft,
-    onAiAction,
-    onAiUndo,
-    onAiKeep
-}) => {
+const NoteToolbar: React.FC<NoteToolbarProps> = ({ editor }) => {
     const imgInputRef = useRef<HTMLInputElement>(null);
-    const [showAiMenu, setShowAiMenu] = useState(false);
-    const [menuPromptText, setMenuPromptText] = useState('');
-    const [bannerPromptText, setBannerPromptText] = useState('');
 
     const insertImage = (file: File) => {
         const reader = new FileReader();
@@ -276,75 +280,17 @@ const NoteToolbar: React.FC<NoteToolbarProps> = ({
 
     return (
         <div className="flex flex-col border-t border-outline pt-2 mt-2 gap-2">
-            {/* AI Banner / Status bar */}
-            {hasAiDraft && (
-                <div className="flex flex-col bg-primary/5 border border-primary/20 rounded-lg p-2.5 gap-2 animate-fadeIn">
-                    <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-1.5 text-primary text-[10px] font-bold uppercase tracking-wider">
-                            <Bot size={13} />
-                            AI Draft Generated
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <button
-                                type="button"
-                                onClick={onAiUndo}
-                                className="flex items-center gap-1 px-2 py-1 rounded bg-surface hover:bg-surface-container border border-outline text-[10px] font-bold text-on-surface transition-all cursor-pointer"
-                            >
-                                <RotateCcw size={10} />
-                                Undo
-                            </button>
-                            <button
-                                type="button"
-                                onClick={onAiKeep}
-                                className="flex items-center gap-1 px-2 py-1 rounded bg-primary text-surface hover:bg-primary/90 text-[10px] font-bold transition-all cursor-pointer"
-                            >
-                                <Check size={10} />
-                                Keep
-                            </button>
-                        </div>
-                    </div>
-
-                    {/* Custom Refinement Input */}
-                    <form
-                        onSubmit={(e) => {
-                            e.preventDefault();
-                            const val = bannerPromptText.trim();
-                            if (val) {
-                                onAiAction('custom', val);
-                                setBannerPromptText('');
-                            }
-                        }}
-                        className="flex flex-col gap-1 w-full mt-0.5"
-                    >
-                        <span className="text-[9px] font-bold text-on-surface-variant/50 uppercase tracking-wider px-0.5">
-                            Give Prompt for Improvements
-                        </span>
-                        <div className="flex items-center gap-2 border border-outline bg-surface rounded-md px-2.5 py-1 focus-within:border-primary/50 transition-colors">
-                            <input
-                                type="text"
-                                value={bannerPromptText}
-                                onChange={(e) => setBannerPromptText(e.target.value)}
-                                placeholder="e.g., make it more concise, bold key dates, format as list..."
-                                disabled={loadingAi}
-                                className="flex-1 text-[11px] bg-transparent outline-none border-none focus:ring-0 placeholder:text-on-surface-variant/30 py-0.5"
-                            />
-                            <button
-                                type="submit"
-                                disabled={loadingAi || !bannerPromptText.trim()}
-                                className="text-[10px] font-bold text-primary hover:text-primary/80 disabled:opacity-35 transition-colors cursor-pointer"
-                            >
-                                Apply
-                            </button>
-                        </div>
-                    </form>
-                </div>
-            )}
-
             <div className="flex items-center justify-between flex-wrap gap-1">
                 <div className="flex items-center gap-0.5 flex-wrap">
                     <ToolbarBtn active={editor.isActive('bold')} onClick={() => editor.chain().focus().toggleBold().run()} title="Bold"><Bold size={13} /></ToolbarBtn>
                     <ToolbarBtn active={editor.isActive('italic')} onClick={() => editor.chain().focus().toggleItalic().run()} title="Italic"><Italic size={13} /></ToolbarBtn>
                     <ToolbarBtn active={editor.isActive('underline')} onClick={() => editor.chain().focus().toggleUnderline().run()} title="Underline"><UnderlineIcon size={13} /></ToolbarBtn>
+                    <ToolbarBtn active={editor.isActive('strike')} onClick={() => editor.chain().focus().toggleStrike().run()} title="Strikethrough"><Strikethrough size={13} /></ToolbarBtn>
+                    <div className="w-px h-4 bg-outline mx-1" />
+                    <ToolbarBtn active={editor.isActive('heading', { level: 1 })} onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()} title="Heading 1"><Heading1 size={13} /></ToolbarBtn>
+                    <ToolbarBtn active={editor.isActive('heading', { level: 2 })} onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()} title="Heading 2"><Heading2 size={13} /></ToolbarBtn>
+                    <ToolbarBtn active={editor.isActive('blockquote')} onClick={() => editor.chain().focus().toggleBlockquote().run()} title="Quote"><Quote size={13} /></ToolbarBtn>
+                    <ToolbarBtn active={editor.isActive('code')} onClick={() => editor.chain().focus().toggleCode().run()} title="Inline code"><Code2 size={13} /></ToolbarBtn>
                     <div className="w-px h-4 bg-outline mx-1" />
                     <ToolbarBtn active={editor.isActive({ textAlign: 'left' })} onClick={() => editor.chain().focus().setTextAlign('left').run()} title="Left"><AlignLeft size={13} /></ToolbarBtn>
                     <ToolbarBtn active={editor.isActive({ textAlign: 'center' })} onClick={() => editor.chain().focus().setTextAlign('center').run()} title="Center"><AlignCenter size={13} /></ToolbarBtn>
@@ -356,95 +302,21 @@ const NoteToolbar: React.FC<NoteToolbarProps> = ({
                     <ToolbarBtn onClick={() => imgInputRef.current?.click()} title="Insert image"><ImageIcon size={13} /></ToolbarBtn>
                     <input ref={imgInputRef} type="file" accept="image/*" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) insertImage(f); e.target.value = ''; }} />
                     <div className="w-px h-4 bg-outline mx-1" />
-                    <ToolbarBtn onClick={() => editor.chain().focus().undo().run()} title="Undo"><RotateCcw size={13} /></ToolbarBtn>
-                </div>
-
-                <div className="relative shrink-0">
-                    <button
-                        type="button"
-                        onClick={() => !loadingAi && setShowAiMenu(m => !m)}
-                        disabled={loadingAi}
-                        className={`no-fluid h-8 px-3.5 rounded-full border text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
-                            loadingAi
-                                ? 'bg-on-surface/[0.05] border-on-surface/[0.09] text-on-surface-variant/45 cursor-not-allowed'
-                                : showAiMenu
-                                    ? 'btn-gradient border-transparent'
-                                    : 'bg-on-surface/[0.04] border-on-surface/[0.11] text-on-surface-variant hover:text-primary hover:border-primary/35 hover:bg-primary/10'
-                        }`}
-                    >
-                        {loadingAi ? (
-                            <>
-                                <div className="w-3 h-3 rounded-full border-2 border-primary/25 border-t-primary animate-spin" />
-                                Processing…
-                            </>
-                        ) : (
-                            <>
-                                <PenTool size={12} />
-                                AI Writer
-                            </>
-                        )}
-                    </button>
-
-                    {showAiMenu && !loadingAi && (
-                        <div className="fixed bottom-16 left-4 right-4 md:absolute md:bottom-full md:right-0 md:left-auto md:w-72 md:mb-2.5 z-50 liquid-glass-overlay rounded-2xl overflow-hidden">
-                            <div className="h-[2px] w-full bg-gradient-to-r from-indigo-500 via-violet-500 to-cyan-400" />
-                            <div className="p-2.5 flex flex-col gap-2">
-                                <div className="flex flex-col gap-0.5">
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            setShowAiMenu(false);
-                                            onAiAction('reformat');
-                                        }}
-                                        className="no-fluid w-full text-left px-3 py-2 text-xs font-semibold text-on-surface hover:bg-primary/12 hover:text-primary rounded-xl transition-colors cursor-pointer"
-                                    >
-                                        Re-format Spacing
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            setShowAiMenu(false);
-                                            onAiAction('improve');
-                                        }}
-                                        className="no-fluid w-full text-left px-3 py-2 text-xs font-semibold text-on-surface hover:bg-primary/12 hover:text-primary rounded-xl transition-colors cursor-pointer"
-                                    >
-                                        Improve Writing
-                                    </button>
-                                </div>
-                                <div className="h-px bg-on-surface/[0.08]" />
-                                <form
-                                    onSubmit={(e) => {
-                                        e.preventDefault();
-                                        const val = menuPromptText.trim();
-                                        if (val) {
-                                            setShowAiMenu(false);
-                                            onAiAction('custom', val);
-                                            setMenuPromptText('');
-                                        }
-                                    }}
-                                    className="flex flex-col gap-2 px-0.5 pb-0.5"
-                                >
-                                    <span className="text-[10px] font-bold text-on-surface-variant/70 uppercase tracking-wider px-1">Custom Prompt</span>
-                                    <div className="flex items-center gap-1.5">
-                                        <input
-                                            type="text"
-                                            value={menuPromptText}
-                                            onChange={(e) => setMenuPromptText(e.target.value)}
-                                            placeholder="Summarize, make bullets…"
-                                            className="flex-1 min-w-0 h-8 px-3 rounded-xl bg-on-surface/[0.05] border border-on-surface/[0.11] text-xs text-on-surface placeholder:text-on-surface-variant/50 focus:outline-none focus:border-primary"
-                                        />
-                                        <button
-                                            type="submit"
-                                            disabled={!menuPromptText.trim()}
-                                            className="no-fluid h-8 px-3 rounded-xl btn-gradient text-[11px] font-bold disabled:opacity-35 shrink-0 cursor-pointer"
-                                        >
-                                            Run
-                                        </button>
-                                    </div>
-                                </form>
-                            </div>
-                        </div>
-                    )}
+                    <ToolbarBtn onClick={() => editor.chain().focus().undo().run()} title="Undo"><Undo2 size={13} /></ToolbarBtn>
+                    <ToolbarBtn onClick={() => editor.chain().focus().redo().run()} title="Redo"><Redo2 size={13} /></ToolbarBtn>
+                    <ToolbarBtn
+                        active={editor.isActive('link')}
+                        onClick={() => {
+                            const current = editor.getAttributes('link').href as string | undefined;
+                            if (current) {
+                                editor.chain().focus().extendMarkRange('link').unsetLink().run();
+                                return;
+                            }
+                            const href = window.prompt('Link URL');
+                            if (href?.trim()) editor.chain().focus().extendMarkRange('link').setLink({ href: href.trim() }).run();
+                        }}
+                        title="Add or remove link"
+                    ><LinkIcon size={13} /></ToolbarBtn>
                 </div>
             </div>
         </div>
@@ -496,7 +368,7 @@ const convertMarkdownToHtml = (markdown: string): string => {
         }
     };
 
-    for (let line of lines) {
+    for (const line of lines) {
         // Headers
         const headerMatch = line.match(/^(#{1,6})\s+(.*)$/);
         if (headerMatch) {
@@ -568,91 +440,13 @@ interface NoteEditorProps {
     onDelete: () => void;
     onClose: () => void;
     onTogglePin: () => void;
+    onToggleArchive: () => void;
 }
 
-const NoteEditor: React.FC<NoteEditorProps> = ({ note, onUpdate, onDelete, onClose, onTogglePin }) => {
+const NoteEditor: React.FC<NoteEditorProps> = ({ note, onUpdate, onDelete, onClose, onTogglePin, onToggleArchive }) => {
     const [isMobile, setIsMobile] = useState(() => typeof window !== 'undefined' ? window.innerWidth < 1024 : false);
-    const [readMode, setReadMode] = useState(!note.id.startsWith('temp-'));
-    const [loadingAi, setLoadingAi] = useState(false);
-    const [hasAiDraft, setHasAiDraft] = useState(false);
-    const [prevContent, setPrevContent] = useState<string | null>(null);
-    const { showToast } = useToast();
-
-    const handleAiAction = async (action: 'reformat' | 'improve' | 'custom', customPrompt?: string) => {
-        if (!editor) return;
-        const currentHtml = editor.getHTML();
-        if (!currentHtml || currentHtml === '<p></p>') {
-            showToast('error', 'Note is empty. Add some text first.');
-            return;
-        }
-
-        setLoadingAi(true);
-        try {
-            if (isTauriDesktop()) {
-                const res = await desktopDb.aiProcessNote(currentHtml, action, customPrompt);
-                const processed = res?.processedContent;
-                if (processed) {
-                    if (!hasAiDraft) setPrevContent(currentHtml);
-                    editor.commands.setContent(processed);
-                    setHasAiDraft(true);
-                    showToast('success', 'AI draft ready — Keep or Undo below');
-                } else {
-                    showToast('error', 'AI returned empty content');
-                }
-                return;
-            }
-            if (isDevTestMode()) {
-                if (!hasAiDraft) setPrevContent(currentHtml);
-                const plain = editor.getText().trim();
-                const lines = plain.split(/\n+/).map(l => l.trim()).filter(Boolean);
-                let processed = currentHtml;
-                if (action === 'reformat') {
-                    processed = lines.map(l => `<p>${l}</p>`).join('');
-                } else if (action === 'improve') {
-                    processed = `<h3>Refined Notes</h3><ul>${lines.map(l => `<li>${l}</li>`).join('')}</ul>`;
-                } else {
-                    processed = `<p><strong>AI Focus (${customPrompt || 'Summary'}):</strong></p><ul>${lines.map(l => `<li>${l}</li>`).join('')}</ul>`;
-                }
-                await new Promise(r => setTimeout(r, 260));
-                editor.commands.setContent(processed);
-                setHasAiDraft(true);
-                showToast('success', 'AI draft ready — Keep or Undo below');
-                return;
-            }
-            const res = await api.post('/api/ai/process_note', { content: currentHtml, action, customPrompt });
-            const processed = res.data?.data?.processedContent;
-            if (processed) {
-                if (!hasAiDraft) {
-                    setPrevContent(currentHtml);
-                }
-                editor.commands.setContent(processed);
-                setHasAiDraft(true);
-                showToast('success', 'AI draft updated. Review the changes!');
-            } else {
-                showToast('error', 'AI returned empty content');
-            }
-        } catch (err: any) {
-            console.error('[ai process error]', err);
-            showToast('error', err.response?.data?.error || 'Failed to process note');
-        } finally {
-            setLoadingAi(false);
-        }
-    };
-
-    const handleAiUndo = () => {
-        if (prevContent && editor) {
-            editor.commands.setContent(prevContent);
-            showToast('success', 'AI draft reverted');
-        }
-        setHasAiDraft(false);
-        setPrevContent(null);
-    };
-
-    const handleAiKeep = () => {
-        setHasAiDraft(false);
-        setPrevContent(null);
-        showToast('success', 'AI suggestion accepted');
-    };
+    const [readMode, setReadMode] = useState(!isTemporaryNoteId(note.id));
+    const previousNoteIdRef = useRef(note.id);
 
     const editor = useEditor({
         extensions: [
@@ -719,36 +513,19 @@ const NoteEditor: React.FC<NoteEditorProps> = ({ note, onUpdate, onDelete, onClo
         editor?.setEditable(!readMode);
     }, [readMode, editor]);
 
-    // Sync content when switching notes
+    // Keep the editor document in sync with saved data without resetting UI state on keystrokes.
     useEffect(() => {
         if (editor && editor.getHTML() !== note.content) {
             editor.commands.setContent(note.content || '', { emitUpdate: false });
         }
-        setHasAiDraft(false);
-        setPrevContent(null);
-        setReadMode(!note.id.startsWith('temp-'));
+    }, [editor, note.content]);
+
+    // Read/edit mode belongs to the selected note, not its changing content.
+    useEffect(() => {
+        const noteWasJustCreated = isTemporaryNoteId(previousNoteIdRef.current) && !isTemporaryNoteId(note.id);
+        previousNoteIdRef.current = note.id;
+        if (!noteWasJustCreated) setReadMode(!isTemporaryNoteId(note.id));
     }, [note.id]);
-
-    // Keep track of latest AI draft state in refs for the unmount/switching cleanup function
-    const hasAiDraftRef = useRef(hasAiDraft);
-    const prevContentRef = useRef(prevContent);
-
-    useEffect(() => {
-        hasAiDraftRef.current = hasAiDraft;
-    }, [hasAiDraft]);
-
-    useEffect(() => {
-        prevContentRef.current = prevContent;
-    }, [prevContent]);
-
-    // Auto-revert AI draft if editor is closed or note is switched without explicitly accepting it
-    useEffect(() => {
-        return () => {
-            if (hasAiDraftRef.current && prevContentRef.current) {
-                onUpdate({ content: prevContentRef.current });
-            }
-        };
-    }, [note.id, onUpdate]);
 
     // Paste / drop images
     useEffect(() => {
@@ -841,6 +618,19 @@ const NoteEditor: React.FC<NoteEditorProps> = ({ note, onUpdate, onDelete, onClo
                         >
                             <Pin size={13} className={note.is_pinned ? 'fill-current' : ''} />
                         </button>
+                        <button
+                            type="button"
+                            onClick={onToggleArchive}
+                            className={`no-fluid w-8 h-8 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                                note.is_archived
+                                    ? 'bg-primary/15 border border-primary/25 text-primary'
+                                    : 'bg-on-surface/[0.05] text-on-surface-variant hover:text-primary'
+                            }`}
+                            title={note.is_archived ? 'Restore note from archive' : 'Archive note'}
+                            aria-label={note.is_archived ? 'Restore note from archive' : 'Archive note'}
+                        >
+                            {note.is_archived ? <ArchiveRestore size={13} /> : <Archive size={13} />}
+                        </button>
                         <HoldButton
                             variant="danger"
                             holdDuration={750}
@@ -887,14 +677,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({ note, onUpdate, onDelete, onClo
 
                 {/* Toolbar — only in edit mode */}
                 {!readMode && editor && (
-                    <NoteToolbar
-                        editor={editor}
-                        loadingAi={loadingAi}
-                        hasAiDraft={hasAiDraft}
-                        onAiAction={handleAiAction}
-                        onAiUndo={handleAiUndo}
-                        onAiKeep={handleAiKeep}
-                    />
+                    <NoteToolbar editor={editor} />
                 )}
             </motion.div>
         </div>
@@ -913,12 +696,13 @@ interface TodoPanelProps {
     onUpdate: (fields: Partial<Note>) => void;
     onDelete: () => void;
     onClose: () => void;
+    onToggleArchive: () => void;
     isInline?: boolean;
 }
 
 const EXAM_PRESETS = ['End-Sem', 'Mid-Sem', 'Practical Viva', 'Lab File'] as const;
 
-const TodoPanel: React.FC<TodoPanelProps> = ({ note, subjects = [], onUpdate }) => {
+const TodoPanel: React.FC<TodoPanelProps> = ({ note, subjects = [], onUpdate, onToggleArchive }) => {
     const confirm = useConfirm();
     const [editMode, setEditMode] = useState(false);
     const [newText, setNewText] = useState('');
@@ -943,15 +727,15 @@ const TodoPanel: React.FC<TodoPanelProps> = ({ note, subjects = [], onUpdate }) 
     );
 
     const rawActiveTodos = (note.todos || []).filter(t => !t.completed);
-    const activeTodos = isExamMode
-        ? [...rawActiveTodos].sort((a, b) => {
-            if (a.exam_date && b.exam_date) return a.exam_date.localeCompare(b.exam_date);
-            if (a.exam_date) return -1;
-            if (b.exam_date) return 1;
-            return 0;
-        })
-        : rawActiveTodos;
-    const doneTodos = (note.todos || []).filter(t => t.completed);
+    const byExamDate = (items: TodoItem[]) => [...items].sort((a, b) => {
+        const aDate = examDateSortValue(a.exam_date);
+        const bDate = examDateSortValue(b.exam_date);
+        if (aDate !== bDate) return aDate < bDate ? -1 : 1;
+        return a.text.localeCompare(b.text) || a.id.localeCompare(b.id);
+    });
+    const activeTodos = isExamMode ? byExamDate(rawActiveTodos) : rawActiveTodos;
+    const rawDoneTodos = (note.todos || []).filter(t => t.completed);
+    const doneTodos = isExamMode ? byExamDate(rawDoneTodos) : rawDoneTodos;
 
     const nextUpcomingExam = activeTodos
         .map(t => ({ item: t, info: getExamCountdown(t.exam_date) }))
@@ -974,7 +758,7 @@ const TodoPanel: React.FC<TodoPanelProps> = ({ note, subjects = [], onUpdate }) 
     const addExamItem = () => {
         const sub = examSubject.trim();
         const lbl = examLabel.trim() || 'Exam';
-        if (!sub && !examDate) return;
+        if (!sub) return;
         const item: TodoItem = {
             id: 'exam-' + Date.now(),
             text: lbl,
@@ -1039,6 +823,15 @@ const TodoPanel: React.FC<TodoPanelProps> = ({ note, subjects = [], onUpdate }) 
                         )}
                     </div>
                     <div className="flex items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={onToggleArchive}
+                            title={note.is_archived ? 'Restore checklist from archive' : 'Archive checklist'}
+                            aria-label={note.is_archived ? 'Restore checklist from archive' : 'Archive checklist'}
+                            className="no-fluid w-8 h-8 rounded-full border border-primary/15 bg-on-surface/[0.05] text-on-surface-variant hover:text-primary inline-flex items-center justify-center transition-colors cursor-pointer"
+                        >
+                            {note.is_archived ? <ArchiveRestore size={13} /> : <Archive size={13} />}
+                        </button>
                         <button
                             type="button"
                             onClick={toggleExamMode}
@@ -1111,7 +904,7 @@ const TodoPanel: React.FC<TodoPanelProps> = ({ note, subjects = [], onUpdate }) 
                                 <button
                                     type="button"
                                     onClick={addExamItem}
-                                    disabled={!examSubject.trim() && !examDate}
+                                    disabled={!examSubject.trim()}
                                     className="no-fluid sm:col-span-3 h-9 px-3.5 rounded-xl btn-gradient text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-45"
                                 >
                                     <Plus size={13} /> Add Exam
@@ -1278,9 +1071,10 @@ interface NoteCardProps {
     onSelect: (note: Note) => void;
     onDelete: (id: string) => void;
     onTogglePin: (note: Note) => void;
+    onToggleArchive: (note: Note) => void;
 }
 
-const NoteCard: React.FC<NoteCardProps> = ({ note, isActive, onSelect, onDelete, onTogglePin }) => {
+const NoteCard: React.FC<NoteCardProps> = ({ note, isActive, onSelect, onDelete, onTogglePin, onToggleArchive }) => {
     const [menuOpen, setMenuOpen] = useState(false);
     const menuRef = useRef<HTMLDivElement>(null);
 
@@ -1398,6 +1192,10 @@ const NoteCard: React.FC<NoteCardProps> = ({ note, isActive, onSelect, onDelete,
                                 <button onClick={e => { e.stopPropagation(); onTogglePin(note); setMenuOpen(false); }} className="no-fluid flex items-center gap-2 w-full text-left px-2.5 py-1.5 text-xs font-semibold hover:bg-primary/10 rounded-xl transition-colors cursor-pointer">
                                     <Pin size={11} />{note.is_pinned ? 'Unpin' : 'Pin to top'}
                                 </button>
+                                <button onClick={e => { e.stopPropagation(); onToggleArchive(note); setMenuOpen(false); }} className="no-fluid flex items-center gap-2 w-full text-left px-2.5 py-1.5 text-xs font-semibold hover:bg-primary/10 rounded-xl transition-colors cursor-pointer">
+                                    {note.is_archived ? <ArchiveRestore size={11} /> : <Archive size={11} />}
+                                    {note.is_archived ? 'Restore from archive' : 'Archive note'}
+                                </button>
                                 <div className="h-px bg-primary/12 my-1" />
                                 <HoldButton
                                     variant="danger"
@@ -1457,6 +1255,8 @@ const Notes: React.FC = () => {
         return (saved === 'notes' || saved === 'todos') ? saved : 'notes';
     });
     const [activeNote, setActiveNote] = useState<Note | null>(null);
+    const [showArchived, setShowArchived] = useState(false);
+    const noteEditorKeys = useRef(new Map<string, string>());
 
     const handleViewModeChange = (mode: 'notes' | 'todos') => {
         setViewMode(mode);
@@ -1464,15 +1264,14 @@ const Notes: React.FC = () => {
         localStorage.setItem('semester_notes_view_mode', mode);
     };
     const [searchQuery, setSearchQuery] = useState('');
-    const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const noteSaveTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+    const pendingNoteSaves = useRef(new Map<string, Partial<Note>>());
     const examAlertShownRef = useRef(false);
 
     usePageMeta({
         title: 'Notes & Tasks | Semester',
         description: 'Write notes with rich formatting, manage checklists, and track upcoming exam dates.',
     });
-
-    useEffect(() => { fetchNotes(); }, []);
 
     useEffect(() => {
         attendanceService.getSubjects(currentSemester)
@@ -1501,7 +1300,7 @@ const Notes: React.FC = () => {
         }
     }, [notes, showToast]);
 
-    const fetchNotes = async () => {
+    const fetchNotes = useCallback(async () => {
         try {
             setLoading(true);
             if (isDevTestMode()) {
@@ -1515,20 +1314,16 @@ const Notes: React.FC = () => {
         } finally {
             setLoading(false);
         }
-    };
+    }, [showToast]);
 
-    const defaultTasksNote = notes.find(n => n.is_todo);
+    useEffect(() => { void fetchNotes(); }, [fetchNotes]);
 
-    // If viewMode === 'todos' and we have loaded notes but no defaultTasksNote exists, we create one automatically
-    useEffect(() => {
-        if (!loading && viewMode === 'todos' && !defaultTasksNote) {
-            createNote(true);
-        }
-    }, [viewMode, loading, defaultTasksNote]);
+    const defaultTasksNote = notes.find(n => n.is_todo && n.is_archived === showArchived);
 
     // Create note
-    const createNote = async (isTodo: boolean) => {
+    const createNote = useCallback(async (isTodo: boolean) => {
         const tempId = isDevTestMode() ? `dev-note-${Date.now()}` : 'temp-' + Date.now();
+        noteEditorKeys.current.set(tempId, tempId);
         const newNote: Note = {
             id: tempId,
             title: isTodo ? 'My Tasks' : 'Untitled Note',
@@ -1542,7 +1337,7 @@ const Notes: React.FC = () => {
         };
         setNotes(prev => {
             const next = [newNote, ...prev];
-            if (isDevTestMode()) saveDevNotes(next as any);
+            if (isDevTestMode()) saveDevNotes(next);
             return next;
         });
         if (!isTodo) setActiveNote(newNote);
@@ -1554,25 +1349,74 @@ const Notes: React.FC = () => {
             const res = await notesHttp.post('/api/notes', { title: newNote.title, content: '', is_todo: isTodo, todos: [] });
             const saved = res.data?.data;
             if (saved) {
-                setNotes(prev => prev.map(n => n.id === tempId ? saved : n));
-                if (!isTodo) setActiveNote(saved);
+                noteEditorKeys.current.set(saved.id, tempId);
+                noteEditorKeys.current.delete(tempId);
+                const queuedFields = pendingNoteSaves.current.get(tempId) || {};
+                pendingNoteSaves.current.delete(tempId);
+                const latest = { ...saved, ...queuedFields };
+                const timer = noteSaveTimers.current.get(tempId);
+                if (timer) clearTimeout(timer);
+                noteSaveTimers.current.delete(tempId);
+                setNotes(prev => prev.map(n => n.id === tempId ? latest : n));
+                if (!isTodo) setActiveNote(current => current?.id === tempId ? latest : current);
+                if (Object.keys(queuedFields).length > 0) {
+                    try {
+                        await notesHttp.put(`/api/notes/${saved.id}`, queuedFields);
+                    } catch {
+                        showToast('error', 'The new note was created, but its latest edits could not be saved.');
+                    }
+                }
                 queryClient.invalidateQueries({ queryKey: ['notes'] });
+            } else {
+                throw new Error('The created note was not returned by storage.');
             }
         } catch {
+            noteEditorKeys.current.delete(tempId);
+            const timer = noteSaveTimers.current.get(tempId);
+            if (timer) clearTimeout(timer);
+            noteSaveTimers.current.delete(tempId);
+            pendingNoteSaves.current.delete(tempId);
             showToast('error', 'Failed to create');
             setNotes(prev => prev.filter(n => n.id !== tempId));
             if (!isTodo) setActiveNote(null);
         }
-    };
+    }, [queryClient, showToast]);
+
+    // If viewMode === 'todos' and we have loaded notes but no defaultTasksNote exists, create it once.
+    useEffect(() => {
+        if (!loading && viewMode === 'todos' && !showArchived && !defaultTasksNote) {
+            void createNote(true);
+        }
+    }, [viewMode, loading, showArchived, defaultTasksNote, createNote]);
+
+    const queueNoteSave = useCallback((noteId: string, fields: Partial<Note>) => {
+        const pending = pendingNoteSaves.current.get(noteId) || {};
+        pendingNoteSaves.current.set(noteId, { ...pending, ...fields });
+        const existingTimer = noteSaveTimers.current.get(noteId);
+        if (existingTimer) clearTimeout(existingTimer);
+        noteSaveTimers.current.set(noteId, setTimeout(async () => {
+            noteSaveTimers.current.delete(noteId);
+            // Keep edits queued until createNote receives the server ID and flushes them.
+            if (noteId.startsWith('temp-')) return;
+            const queuedFields = pendingNoteSaves.current.get(noteId);
+            pendingNoteSaves.current.delete(noteId);
+            if (!queuedFields) return;
+            try {
+                await notesHttp.put(`/api/notes/${noteId}`, queuedFields);
+                queryClient.invalidateQueries({ queryKey: ['notes'] });
+            } catch { /* keep the local edit; a later save can retry */ }
+        }, 700));
+    }, [queryClient]);
 
     // Debounced update
     const updateNote = useCallback((fields: Partial<Note>) => {
         if (!activeNote) return;
-        const updated: Note = { ...activeNote, ...fields, updated_at: new Date().toISOString() };
-        setActiveNote(updated);
+        const noteId = activeNote.id;
+        const updatedAt = new Date().toISOString();
+        setActiveNote(current => current?.id === noteId ? { ...current, ...fields, updated_at: updatedAt } : current);
         setNotes(prev => {
-            const next = prev.map(n => n.id === activeNote.id ? updated : n);
-            if (isDevTestMode()) saveDevNotes(next as any);
+            const next = prev.map(n => n.id === noteId ? { ...n, ...fields, updated_at: updatedAt } : n);
+            if (isDevTestMode()) saveDevNotes(next);
             return next;
         });
 
@@ -1581,15 +1425,8 @@ const Notes: React.FC = () => {
             return;
         }
 
-        if (saveTimer.current) clearTimeout(saveTimer.current);
-        saveTimer.current = setTimeout(async () => {
-            if (activeNote.id.startsWith('temp-')) return;
-            try {
-                await notesHttp.put(`/api/notes/${activeNote.id}`, fields);
-                queryClient.invalidateQueries({ queryKey: ['notes'] });
-            } catch { /* silent */ }
-        }, 700);
-    }, [activeNote, queryClient]);
+        queueNoteSave(noteId, fields);
+    }, [activeNote, queryClient, queueNoteSave]);
 
     const togglePin = async (note: Note) => {
         const pinned = !note.is_pinned;
@@ -1598,7 +1435,7 @@ const Notes: React.FC = () => {
                 if (a.is_pinned !== b.is_pinned) return a.is_pinned ? -1 : 1;
                 return new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime();
             });
-            if (isDevTestMode()) saveDevNotes(next as any);
+            if (isDevTestMode()) saveDevNotes(next);
             return next;
         });
         if (activeNote?.id === note.id) setActiveNote(a => a ? { ...a, is_pinned: pinned } : a);
@@ -1612,6 +1449,31 @@ const Notes: React.FC = () => {
         } catch { fetchNotes(); }
     };
 
+    const toggleArchive = async (note: Note) => {
+        const isArchived = !note.is_archived;
+        const archiveUpdatedAt = new Date().toISOString();
+        const updated = { ...note, is_archived: isArchived, archive_updated_at: archiveUpdatedAt, updated_at: archiveUpdatedAt };
+        setNotes(prev => {
+            const next = prev.map(item => item.id === note.id ? updated : item);
+            if (isDevTestMode()) saveDevNotes(next);
+            return next;
+        });
+        if (activeNote?.id === note.id) setActiveNote(null);
+        if (isDevTestMode()) {
+            showToast('success', isArchived ? 'Note archived' : 'Note restored');
+            queryClient.invalidateQueries({ queryKey: ['notes'] });
+            return;
+        }
+        try {
+            await notesHttp.put(`/api/notes/${note.id}`, { is_archived: isArchived, archive_updated_at: archiveUpdatedAt });
+            showToast('success', isArchived ? 'Note archived' : 'Note restored');
+            queryClient.invalidateQueries({ queryKey: ['notes'] });
+        } catch {
+            fetchNotes();
+            showToast('error', 'Could not update archive status');
+        }
+    };
+
     const deleteNote = async (noteId: string) => {
         const isTemp = noteId.startsWith('temp-');
         if (!isTemp) {
@@ -1621,10 +1483,17 @@ const Notes: React.FC = () => {
             });
             if (!confirmed) return;
         }
+        const editorKey = noteEditorKeys.current.get(noteId);
+        noteEditorKeys.current.delete(noteId);
+        if (editorKey) {
+            for (const [id, key] of noteEditorKeys.current) {
+                if (key === editorKey) noteEditorKeys.current.delete(id);
+            }
+        }
         if (typeof navigator !== 'undefined' && 'vibrate' in navigator) navigator.vibrate([15, 5, 15]);
         setNotes(prev => {
             const next = prev.filter(n => n.id !== noteId);
-            if (isDevTestMode()) saveDevNotes(next as any);
+            if (isDevTestMode()) saveDevNotes(next);
             return next;
         });
         if (activeNote?.id === noteId) setActiveNote(null);
@@ -1640,21 +1509,22 @@ const Notes: React.FC = () => {
         } catch { fetchNotes(); }
     };
 
-    const filtered = notes.filter(n => {
+    const filtered = useMemo(() => notes.filter(n => {
         const q = searchQuery.toLowerCase();
         const matchSearch = !q || n.title.toLowerCase().includes(q) || n.content.toLowerCase().includes(q);
         const matchMode = viewMode === 'todos' ? n.is_todo : !n.is_todo;
-        return matchSearch && matchMode;
-    });
-    const pinned = filtered.filter(n => n.is_pinned);
-    const unpinned = filtered.filter(n => !n.is_pinned);
+        const matchArchive = showArchived ? n.is_archived : !n.is_archived;
+        return matchSearch && matchMode && matchArchive;
+    }), [notes, searchQuery, viewMode, showArchived]);
+    const pinned = useMemo(() => filtered.filter(n => n.is_pinned), [filtered]);
+    const unpinned = useMemo(() => filtered.filter(n => !n.is_pinned), [filtered]);
 
     // Auto-select the first note on desktop so the split-pane canvas is always populated
     useEffect(() => {
         if (viewMode === 'notes' && !loading && !activeNote && filtered.length > 0 && typeof window !== 'undefined' && window.innerWidth >= 1024) {
             setActiveNote(pinned[0] || unpinned[0] || filtered[0]);
         }
-    }, [viewMode, loading, activeNote, filtered.length]);
+    }, [viewMode, loading, activeNote, filtered, pinned, unpinned]);
 
     return (
         <div className="w-full pb-12">
@@ -1674,6 +1544,15 @@ const Notes: React.FC = () => {
                             layoutId="notes-view-mode-header"
                             onChange={handleViewModeChange}
                         />
+                        <button
+                            type="button"
+                            onClick={() => { setActiveNote(null); setShowArchived(value => !value); }}
+                            aria-pressed={showArchived}
+                            className={`no-fluid h-8 px-3.5 rounded-full border text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${showArchived ? 'bg-primary/15 border-primary/30 text-primary' : 'bg-on-surface/[0.04] border-on-surface/[0.11] text-on-surface-variant hover:text-primary hover:border-primary/35'}`}
+                        >
+                            {showArchived ? <ArchiveRestore size={13} /> : <Archive size={13} />}
+                            {showArchived ? 'Archived' : 'Archive'}
+                        </button>
                         {viewMode === 'notes' && (
                             <button
                                 onClick={() => createNote(false)}
@@ -1697,29 +1576,26 @@ const Notes: React.FC = () => {
                         <TodoPanel
                             note={defaultTasksNote}
                             subjects={subjects}
+                            onToggleArchive={() => toggleArchive(defaultTasksNote)}
                             onUpdate={(fields) => {
-                                const updated: Note = { ...defaultTasksNote, ...fields, updated_at: new Date().toISOString() };
+                                const updatedAt = new Date().toISOString();
                                 setNotes(prev => {
-                                    const next = prev.map(n => n.id === defaultTasksNote.id ? updated : n);
-                                    if (isDevTestMode()) saveDevNotes(next as any);
+                                    const next = prev.map(n => n.id === defaultTasksNote.id ? { ...n, ...fields, updated_at: updatedAt } : n);
+                                    if (isDevTestMode()) saveDevNotes(next);
                                     return next;
                                 });
                                 if (isDevTestMode()) {
                                     queryClient.invalidateQueries({ queryKey: ['notes'] });
                                     return;
                                 }
-                                if (saveTimer.current) clearTimeout(saveTimer.current);
-                                saveTimer.current = setTimeout(async () => {
-                                    try {
-                                        await notesHttp.put(`/api/notes/${defaultTasksNote.id}`, fields);
-                                        queryClient.invalidateQueries({ queryKey: ['notes'] });
-                                    } catch {}
-                                }, 700);
+                                queueNoteSave(defaultTasksNote.id, fields);
                             }}
                             onDelete={() => deleteNote(defaultTasksNote.id)}
                             onClose={() => {}}
                             isInline={true}
                         />
+                    ) : showArchived ? (
+                        <div className="py-24 text-center text-xs text-on-surface-variant/70">No archived checklist yet.</div>
                     ) : (
                         <div className="py-24 text-center">
                             <span className="text-xs text-on-surface-variant/55 animate-pulse">Setting up checklist…</span>
@@ -1752,7 +1628,7 @@ const Notes: React.FC = () => {
                                     <p className="text-xs font-bold text-on-surface mb-1">
                                         {searchQuery ? 'No matching notes' : 'No notes yet'}
                                     </p>
-                                    {!searchQuery && (
+                                    {!searchQuery && !showArchived && (
                                         <button onClick={() => createNote(false)} className="no-fluid mt-3 h-8 px-4 rounded-full btn-gradient text-xs font-bold cursor-pointer">
                                             Create Note
                                         </button>
@@ -1764,7 +1640,7 @@ const Notes: React.FC = () => {
                                         <div className="space-y-2">
                                             <p className="text-[10px] font-bold text-on-surface-variant/55 uppercase tracking-[0.14em] px-1">Pinned</p>
                                             {pinned.map(note => (
-                                                <NoteCard key={note.id} note={note} isActive={activeNote?.id === note.id} onSelect={setActiveNote} onDelete={deleteNote} onTogglePin={togglePin} />
+                                                <NoteCard key={note.id} note={note} isActive={activeNote?.id === note.id} onSelect={setActiveNote} onDelete={deleteNote} onTogglePin={togglePin} onToggleArchive={toggleArchive} />
                                             ))}
                                         </div>
                                     )}
@@ -1772,7 +1648,7 @@ const Notes: React.FC = () => {
                                         <div className="space-y-2">
                                             <p className="text-[10px] font-bold text-on-surface-variant/55 uppercase tracking-[0.14em] px-1">Recent</p>
                                             {unpinned.map(note => (
-                                                <NoteCard key={note.id} note={note} isActive={activeNote?.id === note.id} onSelect={setActiveNote} onDelete={deleteNote} onTogglePin={togglePin} />
+                                                <NoteCard key={note.id} note={note} isActive={activeNote?.id === note.id} onSelect={setActiveNote} onDelete={deleteNote} onTogglePin={togglePin} onToggleArchive={toggleArchive} />
                                             ))}
                                         </div>
                                     )}
@@ -1785,12 +1661,13 @@ const Notes: React.FC = () => {
                     <AnimatePresence mode="wait">
                         {activeNote ? (
                             <NoteEditor
-                                key={activeNote.id}
+                                key={noteEditorKeys.current.get(activeNote.id) || activeNote.id}
                                 note={activeNote}
                                 onUpdate={updateNote}
                                 onDelete={() => deleteNote(activeNote.id)}
                                 onClose={() => setActiveNote(null)}
                                 onTogglePin={() => togglePin(activeNote)}
+                                onToggleArchive={() => toggleArchive(activeNote)}
                             />
                         ) : (
                             <div className="hidden lg:flex flex-1 liquid-glass rounded-[26px] flex-col items-center justify-center text-center p-12 min-h-[540px]">

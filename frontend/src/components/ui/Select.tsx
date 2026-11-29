@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, type SelectHTMLAttributes } from 'react';
+import React, { useState, useRef, useEffect, useCallback, type SelectHTMLAttributes } from 'react';
 import { ChevronDown, Check } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { createPortal } from 'react-dom';
@@ -45,7 +45,7 @@ const Select: React.FC<SelectProps> = ({
 
     const [coords, setCoords] = useState<{ top: number; left: number; width: number; openUp: boolean } | null>(null);
 
-    const computeCoords = () => {
+    const computeCoords = useCallback(() => {
         if (!triggerRef.current) return null;
         const rect = triggerRef.current.getBoundingClientRect();
         const menuWidth = Math.max(rect.width, 148);
@@ -55,7 +55,7 @@ const Select: React.FC<SelectProps> = ({
         const left = Math.max(12, Math.min(rect.left, window.innerWidth - menuWidth - 12));
         const top = openUp ? Math.max(12, rect.top - estimatedHeight - 6) : rect.bottom + 6;
         return { top, left, width: menuWidth, openUp };
-    };
+    }, [options.length]);
 
     useEffect(() => {
         if (!isOpen) return;
@@ -88,7 +88,7 @@ const Select: React.FC<SelectProps> = ({
             window.removeEventListener('resize', updateCoords);
             window.removeEventListener('scroll', updateCoords, true);
         };
-    }, [isOpen, options.length]);
+    }, [isOpen, computeCoords]);
 
     const handleSelect = (optValue: string | number) => {
         haptics.crownTick();

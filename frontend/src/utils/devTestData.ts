@@ -1,4 +1,4 @@
-import type { User, DashboardData, TimetableSlot } from '@/types';
+import type { User, DashboardData, TimetableSlot, AttendanceRecord, ManualCourse } from '@/types';
 import type { Note } from '@/hooks/useNotes';
 
 export const DEV_TEST_MODE_KEY = 'semester_dev_test_mode';
@@ -410,7 +410,7 @@ export const saveDevDashboardData = (data: DashboardData) => {
 
 export const devMarkAttendance = (subjectId: string, status: 'present' | 'absent') => {
     const data = loadDevDashboardData();
-    const updatedSubjects = data.subjects.map((sub: any) => {
+    const updatedSubjects = data.subjects.map((sub) => {
         if (sub._id === subjectId || sub.id === subjectId) {
             const newAttended = status === 'present' ? (sub.attended || 0) + 1 : (sub.attended || 0);
             const newTotal = (sub.total || 0) + 1;
@@ -428,7 +428,7 @@ export const devMarkAttendance = (subjectId: string, status: 'present' | 'absent
 
     let totalAtt = 0;
     let totalClasses = 0;
-    updatedSubjects.forEach((s: any) => {
+    updatedSubjects.forEach((s) => {
         totalAtt += s.attended || 0;
         totalClasses += s.total || 0;
     });
@@ -542,10 +542,13 @@ export const getDevWeeklySchedule = () => {
 
 export const DEV_TEST_COURSES_KEY = 'semester_dev_test_manual_courses';
 
-export const getDevManualCourses = () => {
+export const getDevManualCourses = (): ManualCourse[] => {
     try {
         const stored = localStorage.getItem(DEV_TEST_COURSES_KEY);
-        if (stored) return JSON.parse(stored);
+        if (stored) {
+            const parsed: unknown = JSON.parse(stored);
+            if (Array.isArray(parsed)) return parsed as ManualCourse[];
+        }
     } catch {
         // ignore
     }
@@ -589,7 +592,7 @@ export const getDevManualCourses = () => {
     return initial;
 };
 
-export const saveDevManualCourses = (courses: any[]) => {
+export const saveDevManualCourses = (courses: ManualCourse[]) => {
     try {
         localStorage.setItem(DEV_TEST_COURSES_KEY, JSON.stringify(courses));
     } catch {
@@ -597,9 +600,9 @@ export const saveDevManualCourses = (courses: any[]) => {
     }
 };
 
-export const getDevCalendarRecords = (year: number, month: number) => {
+export const getDevCalendarRecords = (year: number, month: number): AttendanceRecord[] => {
     const subs = getInitialDevSubjects();
-    const records: any[] = [];
+    const records: AttendanceRecord[] = [];
     const daysInMonth = new Date(year, month, 0).getDate();
     const today = new Date();
 

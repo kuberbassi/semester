@@ -11,16 +11,11 @@ yarn-debug.log*
 yarn-error.log*
 *.tsbuildinfo
 
-# ── Frontend & API builds ────────────────────────────────────
+# Frontend builds
 dist/
 build/
 dist-installers/
-api-node/dist/
-api-node/*.html
-api-node/test-*.js
 frontend/dist/
-frontend/dev-dist/
-frontend/public/version.json
 
 # ── Environment & Secrets ────────────────────────────────────
 .env
@@ -44,6 +39,7 @@ safety_backups/
 # ── Rust & Tauri Builds ──────────────────────────────────────
 target/
 **/target/
+src-tauri/.tauri/
 
 # ── Android & Gradle Builds ──────────────────────────────────
 .gradle/
@@ -66,6 +62,11 @@ logs/
 *~
 *.bak
 *.backup
+
+# ── AI Agent Local Configs ───────────────────────────────────
+.codex/
+.agents/
+skills-lock.json
 
 # ── IDEs & OS ────────────────────────────────────────────────
 .vscode/*

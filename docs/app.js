@@ -3,7 +3,6 @@
 
   var REPO = 'kuberbassi/semester';
   var RELEASES_FALLBACK = 'https://github.com/' + REPO + '/releases/latest';
-  var API_LATEST = 'https://api.github.com/repos/' + REPO + '/releases/latest';
 
   // ── Footer Year ────────────────────────────────────────────────────────────
   var yearEl = document.getElementById('footer-year');
@@ -72,132 +71,180 @@
 
   var platform = detectPlatform();
   var releaseState = {
-    tag: 'v1.0.0',
-    publishedAt: null,
-    notes: 'Visit GitHub Releases for the full changelog and build artifacts.',
-    winSetup: null,
-    winPortable: null,
-    androidApk: null,
+    tag: 'Loading release',
+    releaseUrl: RELEASES_FALLBACK,
+    windowsUrl: RELEASES_FALLBACK,
+    androidUrl: RELEASES_FALLBACK,
+    windowsName: 'Checking GitHub Releases…',
+    windowsSize: 'Installer assets are loaded directly from GitHub.',
+    androidName: 'Checking GitHub Releases…',
+    androidSize: 'APK assets are loaded directly from GitHub.',
+    publishedAt: 'Checking GitHub Releases…',
+    notes: 'Loading the latest release information from GitHub…',
+    hasRelease: false,
+    hasWindowsInstaller: false,
+    hasAndroidApk: false,
   };
 
-  function formatBytes(bytes) {
-    if (!bytes || bytes <= 0) return '';
-    return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
-  }
-
-  function formatDate(iso) {
-    if (!iso) return 'Latest build';
-    try {
-      return new Date(iso).toLocaleDateString('en-US', {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-      });
-    } catch (_) {
-      return 'Latest build';
-    }
-  }
-
   function applyReleaseUI() {
-    var navVer = document.getElementById('nav-version');
+    var winDownload = document.getElementById('win-download-btn');
+    var androidDownload = document.getElementById('android-download-btn');
+    var primaryDownload = document.getElementById('primary-download-btn');
+    var winAssetsLink = document.getElementById('win-assets-link');
+    if (winDownload) winDownload.setAttribute('href', releaseState.windowsUrl || RELEASES_FALLBACK);
+    if (androidDownload) androidDownload.setAttribute('href', releaseState.androidUrl || RELEASES_FALLBACK);
+    if (winAssetsLink) winAssetsLink.setAttribute('href', releaseState.releaseUrl || RELEASES_FALLBACK);
+    if (primaryDownload) {
+      primaryDownload.setAttribute(
+        'href',
+        platform === 'android' ? (releaseState.androidUrl || RELEASES_FALLBACK) : (releaseState.windowsUrl || RELEASES_FALLBACK),
+      );
+    }
+
+    var navVersion = document.getElementById('nav-version');
     var heroReleaseText = document.getElementById('hero-release-text');
     var releaseTag = document.getElementById('release-tag');
     var releaseDate = document.getElementById('release-date');
-    var winBtn = document.getElementById('win-download-btn');
     var winFile = document.getElementById('win-filename');
     var winSize = document.getElementById('win-size');
-    var winPortable = document.getElementById('win-portable-link');
     var guideWinFile = document.getElementById('guide-win-file');
-    var hashCmd = document.getElementById('hash-cmd');
-    var androidBtn = document.getElementById('android-download-btn');
+    var hashCommand = document.getElementById('hash-cmd');
     var androidFile = document.getElementById('android-filename');
     var androidSize = document.getElementById('android-size');
-    var primaryBtn = document.getElementById('primary-download-btn');
     var primaryLabel = document.getElementById('primary-download-label');
     var primaryMeta = document.getElementById('primary-download-meta');
     var cardWin = document.getElementById('card-windows');
     var cardAndroid = document.getElementById('card-android');
 
-    if (navVer) navVer.textContent = releaseState.tag;
+    if (navVersion) navVersion.textContent = releaseState.tag;
     if (releaseTag) releaseTag.textContent = releaseState.tag;
-    if (releaseDate) releaseDate.textContent = formatDate(releaseState.publishedAt);
-    if (heroReleaseText) {
-      heroReleaseText.textContent = 'Latest release ' + releaseState.tag + ' · Windows x64 & Android';
-    }
-
-    var winAsset = releaseState.winSetup || releaseState.winPortable;
-    if (winAsset) {
-      if (winBtn) winBtn.setAttribute('href', winAsset.browser_download_url);
-      if (winFile) winFile.textContent = winAsset.name;
-      if (winSize) winSize.textContent = formatBytes(winAsset.size);
-      if (guideWinFile) guideWinFile.textContent = winAsset.name;
-      if (hashCmd) {
-        hashCmd.textContent = 'Get-FileHash "$env:USERPROFILE\\Downloads\\' + winAsset.name + '" -Algorithm SHA256';
-      }
-    }
-    if (releaseState.winPortable && winPortable) {
-      winPortable.setAttribute('href', releaseState.winPortable.browser_download_url);
-      winPortable.textContent = 'Download portable ' + releaseState.winPortable.name + ' (' + formatBytes(releaseState.winPortable.size) + ')';
-    }
-
-    if (releaseState.androidApk) {
-      if (androidBtn) androidBtn.setAttribute('href', releaseState.androidApk.browser_download_url);
-      if (androidFile) androidFile.textContent = releaseState.androidApk.name;
-      if (androidSize) androidSize.textContent = formatBytes(releaseState.androidApk.size);
-    }
+    if (releaseDate) releaseDate.textContent = releaseState.publishedAt;
+    if (heroReleaseText) heroReleaseText.textContent = releaseState.hasRelease
+      ? releaseState.tag + ' · Windows x64 & Android installers'
+      : 'Windows x64 & Android installers';
+    if (winFile) winFile.textContent = releaseState.windowsName;
+    if (winSize) winSize.textContent = releaseState.windowsSize;
+    if (winAssetsLink) winAssetsLink.textContent = 'View all assets on GitHub Releases';
+    if (guideWinFile) guideWinFile.textContent = releaseState.windowsName;
+    if (hashCommand) hashCommand.textContent = 'Get-FileHash "$env:USERPROFILE\\Downloads\\YOUR-INSTALLER.exe" -Algorithm SHA256';
+    if (androidFile) androidFile.textContent = releaseState.androidName;
+    if (androidSize) androidSize.textContent = releaseState.androidSize;
 
     if (platform === 'android') {
       if (cardWin) cardWin.classList.remove('recommended');
       if (cardAndroid) cardAndroid.classList.add('recommended');
-      if (primaryBtn) primaryBtn.setAttribute('href', releaseState.androidApk ? releaseState.androidApk.browser_download_url : RELEASES_FALLBACK);
-      if (primaryLabel) primaryLabel.textContent = 'Download for Android (APK)';
-      if (primaryMeta) {
-        primaryMeta.textContent = 'Android 8.0+ · ' + (releaseState.androidApk ? formatBytes(releaseState.androidApk.size) : 'Native APK');
-      }
+      if (primaryLabel) primaryLabel.textContent = releaseState.hasAndroidApk ? 'Download for Android (APK)' : 'View Android releases';
+      if (primaryMeta) primaryMeta.textContent = releaseState.hasAndroidApk
+        ? 'Android 8.0+ · Direct APK from GitHub Release ' + releaseState.tag
+        : 'Android 8.0+ · Opens the official GitHub Releases page';
     } else {
-      if (primaryBtn) primaryBtn.setAttribute('href', winAsset ? winAsset.browser_download_url : RELEASES_FALLBACK);
-      if (primaryLabel) primaryLabel.textContent = 'Download for Windows (x64)';
-      if (primaryMeta) {
-        primaryMeta.textContent = 'Windows 10 / 11 (x64) · NSIS Setup (' + (winAsset ? formatBytes(winAsset.size) : '~5.8 MB') + ')';
-      }
+      if (primaryLabel) primaryLabel.textContent = releaseState.hasWindowsInstaller ? 'Download for Windows (x64)' : 'View Windows releases';
+      if (primaryMeta) primaryMeta.textContent = releaseState.hasWindowsInstaller
+        ? 'Windows 10 / 11 (x64) · Direct installer from GitHub Release ' + releaseState.tag
+        : 'Windows 10 / 11 (x64) · Opens the official GitHub Releases page';
     }
   }
 
   applyReleaseUI();
 
-  // Hydrate dynamically from GitHub Releases API (gracefully silent if offline or no release yet)
-  fetch(API_LATEST, { headers: { Accept: 'application/vnd.github+json' } })
-    .then(function (resp) {
-      if (!resp.ok) throw new Error('HTTP ' + resp.status);
-      return resp.json();
-    })
-    .then(function (data) {
-      if (!data || !data.tag_name) return;
-      releaseState.tag = String(data.tag_name).replace(/^semester-/i, '');
-      releaseState.publishedAt = data.published_at || null;
-      releaseState.notes = (data.body && data.body.trim())
-        ? data.body.trim()
-        : 'Release ' + data.tag_name + ' published on GitHub Releases.';
+  function trustedReleaseAssetUrl(asset) {
+    if (!asset || typeof asset.browser_download_url !== 'string') return '';
+    try {
+      var url = new URL(asset.browser_download_url);
+      return url.origin === 'https://github.com' && url.pathname.indexOf('/' + REPO + '/releases/download/') === 0
+        ? url.href
+        : '';
+    } catch (_) {
+      return '';
+    }
+  }
 
-      var assets = Array.isArray(data.assets) ? data.assets : [];
-      for (var i = 0; i < assets.length; i++) {
-        var a = assets[i];
-        var name = String(a.name || '').toLowerCase();
-        if (name.endsWith('-setup.exe') || name.endsWith('.msi')) {
-          releaseState.winSetup = a;
-        } else if (name.endsWith('.exe')) {
-          releaseState.winPortable = a;
-        } else if (name.endsWith('.apk')) {
-          releaseState.androidApk = a;
-        }
+  function formatAssetSize(bytes) {
+    if (!Number.isFinite(bytes) || bytes <= 0) return 'Size shown on GitHub Releases';
+    var mb = bytes / (1024 * 1024);
+    return (mb >= 100 ? mb.toFixed(0) : mb.toFixed(1)) + ' MB · Direct from GitHub Releases';
+  }
+
+  function loadLatestRelease() {
+    var controller = new AbortController();
+    var timeout = window.setTimeout(function () { controller.abort(); }, 7000);
+    fetch('https://api.github.com/repos/' + REPO + '/releases/latest', {
+      headers: { Accept: 'application/vnd.github+json' },
+      cache: 'default',
+      signal: controller.signal,
+    }).then(function (response) {
+      if (response.status === 404) {
+        var missingRelease = new Error('No published release');
+        missingRelease.code = 'NO_RELEASE';
+        throw missingRelease;
       }
-      applyReleaseUI();
-    })
-    .catch(function () {
-      // Fallback links to GitHub Releases remain active.
-    });
+      if (!response.ok) throw new Error('GitHub Releases returned HTTP ' + response.status);
+      return response.json();
+    }).then(function (release) {
+      var assets = Array.isArray(release.assets) ? release.assets : [];
+      var windowsAsset = assets.find(function (asset) {
+        return /[_-]x64-setup\.exe$/i.test(asset.name || '') && trustedReleaseAssetUrl(asset);
+      });
+      var androidAsset = assets.find(function (asset) {
+        return asset.name === 'Semester-android.apk' && trustedReleaseAssetUrl(asset);
+      });
+      var releaseUrl = typeof release.html_url === 'string' && release.html_url.indexOf('https://github.com/' + REPO + '/releases/') === 0
+        ? release.html_url
+        : RELEASES_FALLBACK;
 
-  // ── Release Notes Modal ────────────────────────────────────────────────────
+      releaseState.tag = release.tag_name || release.name || 'Latest';
+      releaseState.releaseUrl = releaseUrl;
+      releaseState.windowsUrl = windowsAsset ? trustedReleaseAssetUrl(windowsAsset) : releaseUrl;
+      releaseState.androidUrl = androidAsset ? trustedReleaseAssetUrl(androidAsset) : releaseUrl;
+      releaseState.windowsName = windowsAsset ? windowsAsset.name : 'Windows installer not published in this release';
+      releaseState.windowsSize = windowsAsset ? formatAssetSize(windowsAsset.size) : 'See available assets on GitHub Releases';
+      releaseState.androidName = androidAsset ? androidAsset.name : 'Android APK not published in this release';
+      releaseState.androidSize = androidAsset ? formatAssetSize(androidAsset.size) : 'See available assets on GitHub Releases';
+      releaseState.publishedAt = release.published_at
+        ? new Date(release.published_at).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+        : 'See GitHub Releases';
+      releaseState.notes = typeof release.body === 'string' && release.body.trim()
+        ? release.body.trim()
+        : 'No release notes were published for this version.';
+      releaseState.hasRelease = true;
+      releaseState.hasWindowsInstaller = Boolean(windowsAsset);
+      releaseState.hasAndroidApk = Boolean(androidAsset);
+      applyReleaseUI();
+    }).catch(function (error) {
+      if (error && error.code === 'NO_RELEASE') {
+        releaseState.tag = 'No release yet';
+        releaseState.publishedAt = 'Not published yet';
+        releaseState.windowsName = 'No Windows installer published yet';
+        releaseState.androidName = 'No Android APK published yet';
+        releaseState.windowsSize = 'The first signed release is not available yet.';
+        releaseState.androidSize = 'The first signed release is not available yet.';
+        releaseState.notes = 'No public Semester release is available yet. The installer buttons will open the official GitHub Releases page until the first release is published.';
+        releaseState.hasRelease = false;
+        releaseState.hasWindowsInstaller = false;
+        releaseState.hasAndroidApk = false;
+      } else {
+        releaseState.tag = 'GitHub Releases';
+        releaseState.publishedAt = 'Unable to load release metadata';
+        releaseState.windowsName = 'Browse Windows installers on GitHub';
+        releaseState.androidName = 'Browse Android APKs on GitHub';
+        releaseState.windowsSize = 'The official release page is still available.';
+        releaseState.androidSize = 'The official release page is still available.';
+        releaseState.notes = 'The landing page could not load release details from GitHub. Open the official releases page to view available installers and notes.';
+        releaseState.hasRelease = false;
+        releaseState.hasWindowsInstaller = false;
+        releaseState.hasAndroidApk = false;
+      }
+      releaseState.releaseUrl = RELEASES_FALLBACK;
+      releaseState.windowsUrl = RELEASES_FALLBACK;
+      releaseState.androidUrl = RELEASES_FALLBACK;
+      applyReleaseUI();
+    }).finally(function () {
+      window.clearTimeout(timeout);
+    });
+  }
+
+  loadLatestRelease();
+
   var modal = document.getElementById('notes-modal');
   var modalTitle = document.getElementById('notes-modal-title');
   var modalBody = document.getElementById('notes-modal-body');

@@ -1,7 +1,8 @@
 import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
+import autoTable, { type CellHookData } from 'jspdf-autotable';
 import { isTauriDesktop } from '@/utils/platform';
 import { desktopDb } from '@/services/desktopDb';
+import type { IpuResultSubject, IpuResultsData, IpuSemesterResult } from '@/types/ipuResults';
 
 type RGB = [number, number, number];
 
@@ -30,7 +31,7 @@ function isLabSubject(name: string, credits: number) {
     return credits <= 1 || upper.includes('LAB') || upper.includes('PRACTICAL') || upper.includes('WORKSHOP') || upper.includes('VIVA');
 }
 
-function getSubjectMarks(subject: any) {
+function getSubjectMarks(subject: IpuResultSubject) {
     const name = subject.name || subject.subject_name || '';
     const credits = parseNumeric(subject.credits) ?? 3;
     const isLab = isLabSubject(name, credits);
@@ -51,14 +52,14 @@ function getSubjectMarks(subject: any) {
     };
 }
 
-function normalizeProfileInfo(info: any) {
+function normalizeProfileInfo(info: Record<string, unknown>) {
     return {
-        name: info?.name || info?.stname || '',
-        roll_no: info?.roll_no || info?.nrollno || info?.enrollment_number || '',
-        batch: info?.batch || info?.byoa || '',
-        admission_year: info?.admission_year || info?.yoa || '',
-        institution: info?.institution || info?.iname || '',
-        programme: info?.programme || info?.prgname || '',
+        name: String(info?.name || info?.stname || ''),
+        roll_no: String(info?.roll_no || info?.nrollno || info?.enrollment_number || ''),
+        batch: String(info?.batch || info?.byoa || ''),
+        admission_year: String(info?.admission_year || info?.yoa || ''),
+        institution: String(info?.institution || info?.iname || ''),
+        programme: String(info?.programme || info?.prgname || ''),
     };
 }
 
@@ -86,15 +87,15 @@ function formatDeclaredDate(value: unknown): string | null {
     return parsed.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
-function getSemestersToRender(results: any, selectedSem: string) {
+function getSemestersToRender(results: IpuResultsData, selectedSem: string): IpuSemesterResult[] {
     const allSems = results?.semesters || [];
     return selectedSem === 'overall'
         ? allSems
-        : allSems.filter((sem: any) => String(sem.semester_num ?? sem.semester) === selectedSem);
+        : allSems.filter((sem) => String(sem.semester_num ?? sem.semester) === selectedSem);
 }
 
 export async function downloadResultsPdf(
-    results: any,
+    results: IpuResultsData,
     selectedSem: string
 ): Promise<{ filename: string; savedToDownloads: boolean }> {
     const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
@@ -266,19 +267,19 @@ export async function downloadResultsPdf(
         const semNum = sem.semester_num ?? sem.semester;
         const semLabel = String(sem.semester_label || `Semester ${semNum}`);
         const subjects = sem.subjects || [];
-        const sgpaVal = sem.sgpa ? parseFloat(sem.sgpa) : 0;
-        const semCredits = subjects.reduce((acc: number, s: any) => acc + (Number(s.credits) || 0), 0);
-        const semMarks = subjects.reduce((acc: number, s: any) => acc + (s.is_pending ? 0 : getSubjectMarks(s).total), 0);
-        const semMax = subjects.reduce((acc: number, s: any) => acc + (s.is_pending ? 0 : getSubjectMarks(s).maxMarks), 0);
-        const semPts = subjects.reduce((acc: number, s: any) => {
+        const sgpaVal = sem.sgpa ? parseFloat(String(sem.sgpa)) : 0;
+        const semCredits = subjects.reduce((acc, s) => acc + (Number(s.credits) || 0), 0);
+        const semMarks = subjects.reduce((acc, s) => acc + (s.is_pending ? 0 : getSubjectMarks(s).total), 0);
+        const semMax = subjects.reduce((acc, s) => acc + (s.is_pending ? 0 : getSubjectMarks(s).maxMarks), 0);
+        const semPts = subjects.reduce((acc, s) => {
             if (s.is_pending) return acc;
             const cr = Number(s.credits) || 0;
             const gp = s.grade_point ?? (GRADE_POINTS[String(s.grade || '').toUpperCase()] ?? 0);
             return acc + cr * Number(gp);
         }, 0);
 
-        const examSession = subjects.find((s: any) => s?.exam_session)?.exam_session;
-        const declared = formatDeclaredDate(subjects.find((s: any) => s?.declared_date)?.declared_date);
+        const examSession = subjects.find((s) => s.exam_session)?.exam_session;
+        const declared = formatDeclaredDate(subjects.find((s) => s.declared_date)?.declared_date);
         const subMeta = [examSession ? `Session: ${examSession}` : null, declared ? `Declared: ${declared}` : null]
             .filter(Boolean)
             .join('  ·  ');
@@ -309,7 +310,7 @@ export async function downloadResultsPdf(
             y += 3;
         }
 
-        const tableBody = subjects.map((sub: any) => {
+        const tableBody = subjects.map((sub) => {
             const { internal, external, total, maxMarks } = getSubjectMarks(sub);
             const pending = sub.is_pending || sub.grade === '-';
             const cr = Number(sub.credits ?? 0);
@@ -370,7 +371,7 @@ export async function downloadResultsPdf(
                 6: { halign: 'center' as const, cellWidth: 14, fontStyle: 'bold' as const },
                 7: { halign: 'center' as const, cellWidth: 12 },
             },
-            didParseCell: (data: any) => {
+            didParseCell: (data: CellHookData) => {
                 const isSummaryRow = data.section === 'body' && data.row.index === tableBody.length - 1;
                 if (isSummaryRow) {
                     data.cell.styles.fillColor = SOFT_BG;
@@ -386,7 +387,8 @@ export async function downloadResultsPdf(
             },
         });
 
-        y = (doc as any).lastAutoTable.finalY + 9;
+        const tableDoc = doc as jsPDF & { lastAutoTable?: { finalY: number } };
+        y = (tableDoc.lastAutoTable?.finalY ?? y) + 9;
     }
 
     // ── Overall Formula Note ─────────────────────────────────────────────────

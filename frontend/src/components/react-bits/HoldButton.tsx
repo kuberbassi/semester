@@ -108,6 +108,8 @@ export const HoldButton: React.FC<HoldButtonProps> = ({
         return <Timer size={12} className="shrink-0" />;
     };
 
+    const isIconOnly = Boolean(children && !label && !completedLabel);
+
     return (
         <button
             type="button"
@@ -132,10 +134,14 @@ export const HoldButton: React.FC<HoldButtonProps> = ({
             {/* Content Display */}
             <span className="relative z-10 flex items-center justify-center gap-1.5 h-full w-full pointer-events-none">
                 {isTriggered ? (
-                    <>
-                        <Check size={13} strokeWidth={2.6} />
-                        <span>{completedLabel || 'Done'}</span>
-                    </>
+                    isIconOnly ? (
+                        <Check size={14} strokeWidth={2.6} />
+                    ) : (
+                        <>
+                            <Check size={13} strokeWidth={2.6} />
+                            <span>{completedLabel || 'Done'}</span>
+                        </>
+                    )
                 ) : children ? (
                     children
                 ) : (

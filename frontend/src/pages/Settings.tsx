@@ -33,6 +33,7 @@ import { useConfirm } from '@/contexts/confirm-context';
 import { getErrorMessage } from '@/utils/errors';
 
 type TabKey = 'profile' | 'ai' | 'activity' | 'data';
+const VALID_TABS: TabKey[] = ['profile', 'ai', 'activity', 'data'];
 
 const Settings: React.FC = () => {
     const confirm = useConfirm();
@@ -47,13 +48,12 @@ const Settings: React.FC = () => {
     });
 
     const [searchParams, setSearchParams] = useSearchParams();
-    const validTabs: TabKey[] = ['profile', 'ai', 'activity', 'data'];
-    const initialTab = validTabs.includes(searchParams.get('tab') as TabKey) ? (searchParams.get('tab') as TabKey) : 'profile';
+    const initialTab = VALID_TABS.includes(searchParams.get('tab') as TabKey) ? (searchParams.get('tab') as TabKey) : 'profile';
     const [activeTab, setActiveTab] = useState<TabKey>(initialTab);
     useEffect(() => {
         const param = searchParams.get('tab') as TabKey | null;
-        if (param && validTabs.includes(param) && param !== activeTab) setActiveTab(param);
-    }, [searchParams]);
+        if (param && VALID_TABS.includes(param) && param !== activeTab) setActiveTab(param);
+    }, [searchParams, activeTab]);
     const [isEditingProfile, setIsEditingProfile] = useState(false);
     const [isUploadingPfp, setIsUploadingPfp] = useState(false);
     const [dashboardStats, setDashboardStats] = useState<{ attendance: number; totalSubjects: number } | null>(null);
@@ -148,6 +148,10 @@ const Settings: React.FC = () => {
     };
 
     const handleDeleteAllData = async () => {
+        if (!isTauriDesktop()) {
+            showToast('warning', 'Data controls are available in the installed desktop app.');
+            return;
+        }
         const isConfirmed = await confirm({
             title: 'Clear Academic Data',
             message: 'This erases your subjects, attendance logs, timetables, results, notes, and checklists while keeping your profile, Google Drive link, and AI keys. A safety snapshot is saved automatically. Type DELETE below to proceed.',
@@ -158,13 +162,8 @@ const Settings: React.FC = () => {
 
         try {
             showToast('info', 'Creating safety backup...');
-            const backupRes = await attendanceService.createBackup();
-            if (!backupRes?.backup_id) {
-                showToast('error', 'Backup failed. Aborting clear for safety.');
-                return;
-            }
-
-            await attendanceService.deleteAllData(user?.email || '', backupRes.backup_id);
+            // The native wipe command creates and verifies its SQLite snapshot before deleting.
+            await attendanceService.deleteAllData();
             attendanceService.clearAllLocalCaches();
             showToast('success', 'Academic data cleared');
             setTimeout(() => window.location.reload(), 1200);
@@ -175,34 +174,29 @@ const Settings: React.FC = () => {
     };
 
     const handleDeleteAccount = async () => {
-        if (!isTauriDesktop() && !user?.email) { showToast('error', 'Account email unavailable'); return; }
+        if (!isTauriDesktop()) {
+            showToast('warning', 'Factory reset is available in the installed desktop app.');
+            return;
+        }
         const isConfirmed = await confirm({
-            title: isTauriDesktop() ? 'Factory Reset App' : 'Delete Account Permanently',
-            message: isTauriDesktop()
-                ? 'This resets Semester back to a fresh install — clearing your profile, academic logs, results, courses, notes, Google Drive link, and saved AI keys. A safety snapshot is kept in app data. Type DELETE below to proceed.'
-                : 'This permanently deletes your account and data. Type DELETE below to proceed.',
+            title: 'Factory Reset App',
+            message: 'This resets Semester back to a fresh install — clearing your profile, academic logs, results, courses, notes, Google Drive link, and saved AI keys. A safety snapshot is kept in app data. Type DELETE below to proceed.',
             requireDeleteText: true,
-            confirmText: isTauriDesktop() ? 'Factory Reset' : 'Delete Account'
+            confirmText: 'Factory Reset'
         });
         if (!isConfirmed) return;
 
         try {
-            if (isTauriDesktop()) {
-                await desktopDb.resetAccountCompletely();
-                attendanceService.clearAllLocalCaches();
-                localStorage.removeItem('semester_desktop_entered');
-                localStorage.removeItem('user');
-                setUser(null);
-                showToast('success', 'App factory reset complete');
-                setTimeout(() => { window.location.replace('/'); }, 700);
-                return;
-            }
-            await authService.deleteAccount(user!.email);
-            showToast('success', 'Account deleted');
-            setTimeout(() => { window.location.href = '/login'; }, 800);
+            await desktopDb.resetAccountCompletely();
+            attendanceService.clearAllLocalCaches();
+            localStorage.removeItem('semester_desktop_entered');
+            localStorage.removeItem('user');
+            setUser(null);
+            showToast('success', 'App factory reset complete');
+            setTimeout(() => { window.location.replace('/'); }, 700);
         } catch (err: unknown) {
             console.error(err);
-            showToast('error', getErrorMessage(err, isTauriDesktop() ? 'Factory reset failed' : 'Account deletion failed'));
+            showToast('error', getErrorMessage(err, 'Factory reset failed'));
         }
     };
 

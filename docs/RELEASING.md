@@ -1,0 +1,36 @@
+# Native app releases
+
+Release a matching Windows installer and Android APK by pushing a `vX.Y.Z` tag. You can also run **Release Native Apps** manually and provide `release_version` without the leading `v`. The release workflow builds both apps, creates the Android SHA-256 manifest and Tauri signature manifest, and publishes all assets to GitHub Releases.
+
+## Required GitHub Actions secrets
+
+The release workflow deliberately stops if release signing or Google Drive OAuth credentials are missing. Android must use the same keystore that signed the installed production APK; Tauri updater artifacts must use the private key that matches the public key committed in `src-tauri/tauri.conf.json`. Both native builds also need the same `GOOGLE_DESKTOP_CLIENT_ID` and `GOOGLE_DESKTOP_CLIENT_SECRET` already used by local builds, or Drive sign-in would be absent from the release.
+
+Set the Drive credentials from the ignored root `.env` file without printing their values:
+
+```powershell
+$google = ConvertFrom-StringData (Get-Content '.env' -Raw)
+$google['GOOGLE_DESKTOP_CLIENT_ID'].Trim().Trim([char[]]@(34, 39)) | gh secret set GOOGLE_DESKTOP_CLIENT_ID --repo kuberbassi/semester
+$google['GOOGLE_DESKTOP_CLIENT_SECRET'].Trim().Trim([char[]]@(34, 39)) | gh secret set GOOGLE_DESKTOP_CLIENT_SECRET --repo kuberbassi/semester
+```
+
+For this checkout, the generated Tauri keypair is stored locally under the ignored `src-tauri/.tauri/` directory. Back up the private key and its password securely. From PowerShell with `gh` authenticated to `kuberbassi/semester`, set the Tauri secrets without printing their values:
+
+```powershell
+Get-Content -Raw src-tauri/.tauri/semester.key | gh secret set TAURI_SIGNING_PRIVATE_KEY --repo kuberbassi/semester
+Get-Content -Raw src-tauri/.tauri/semester.key.password | gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD --repo kuberbassi/semester
+```
+
+Set the Android secrets from the existing production files. Do not replace the release keystore with a debug key; Android will reject an in-place update if the signer changes.
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes('semester-android/release-keystore.jks')) | gh secret set ANDROID_KEYSTORE_BASE64 --repo kuberbassi/semester
+$signing = ConvertFrom-StringData (Get-Content 'semester-android/keystore.properties' -Raw)
+$signing['storePassword'] | gh secret set ANDROID_KEYSTORE_PASSWORD --repo kuberbassi/semester
+$signing['keyAlias'] | gh secret set ANDROID_KEY_ALIAS --repo kuberbassi/semester
+$signing['keyPassword'] | gh secret set ANDROID_KEY_PASSWORD --repo kuberbassi/semester
+```
+
+The Android update flow reads `android-latest.json`, accepts only the Semester GitHub Releases download path, checks the downloaded APK's SHA-256, and then opens Android's package installer. Android verifies the APK signer and version before installation. The Windows updater verifies a Tauri signature and only downloads after the user chooses **Install & restart**.
+
+The first signed release adds updater support to existing installations. People on earlier builds need to install that release once from the landing page; later releases can install through each app.

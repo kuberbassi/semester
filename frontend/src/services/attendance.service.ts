@@ -214,7 +214,7 @@ const webService = {
                 message: `Marked ${status}`,
                 subject_id: subjectId,
                 date: date || new Date().toISOString(),
-                status: status as any,
+                status: status === 'present' ? 'present' : 'absent',
                 total: 0,
                 attended: 0,
                 percentage: 0
@@ -313,10 +313,10 @@ const webService = {
             const schedule = getDevWeeklySchedule();
             const slots = schedule[dayName] || [];
             const records = getDevCalendarRecords(y || new Date().getFullYear(), m || (new Date().getMonth() + 1)).filter(
-                (r: any) => r.date === date
+                (r) => r.date === date
             );
             return slots.map((slot, idx) => {
-                const match = records.find((r: any) => String(r.subject_id) === String(slot.subject_id));
+                const match = records.find((r) => String(r.subject_id) === String(slot.subject_id));
                 return {
                     _id: String(slot.subject_id || `dev-slot-${idx}`),
                     subject_id: String(slot.subject_id || `dev-slot-${idx}`),
@@ -410,7 +410,7 @@ const webService = {
     getSubjectDetails: async (subjectId: string): Promise<Subject> => {
         if (isDevTestMode()) {
             const found = (loadDevDashboardData().subjects || []).find(
-                (s: any) => String(s._id || s.id) === String(subjectId)
+                (s) => String(s._id || s.id) === String(subjectId)
             );
             if (found) return found as Subject;
         }
@@ -446,7 +446,7 @@ const webService = {
                 status_message: 'New',
                 categories: categories || ['Theory'],
             };
-            data.subjects = [...(data.subjects || []), newSub as any];
+            data.subjects = [...data.subjects, newSub];
             data.total_subjects = data.subjects.length;
             localStorage.setItem(DEV_TEST_DATA_KEY, JSON.stringify(data));
             return;
@@ -467,7 +467,7 @@ const webService = {
     deleteSubject: async (subjectId: string): Promise<void> => {
         if (isDevTestMode()) {
             const data = loadDevDashboardData();
-            data.subjects = (data.subjects || []).filter((s: any) => String(s._id || s.id) !== String(subjectId));
+            data.subjects = data.subjects.filter((s) => String(s._id || s.id) !== String(subjectId));
             data.total_subjects = data.subjects.length;
             localStorage.setItem(DEV_TEST_DATA_KEY, JSON.stringify(data));
             return;
@@ -495,10 +495,10 @@ const webService = {
     ): Promise<void> => {
         if (isDevTestMode()) {
             const dev = loadDevDashboardData();
-            dev.subjects = (dev.subjects || []).map((s: any) => {
+            dev.subjects = dev.subjects.map((s) => {
                 if (String(s._id || s.id) !== String(subjectId)) return s;
-                const nextAttended = typeof data.attended === 'number' ? data.attended : s.attended;
-                const nextTotal = typeof data.total === 'number' ? data.total : s.total;
+                const nextAttended = typeof data.attended === 'number' ? data.attended : (s.attended ?? 0);
+                const nextTotal = typeof data.total === 'number' ? data.total : (s.total ?? 0);
                 const pct = nextTotal > 0 ? Math.round((nextAttended / nextTotal) * 10000) / 100 : 0;
                 return { ...s, ...data, attended: nextAttended, total: nextTotal, attendance_percentage: pct };
             });
@@ -528,14 +528,15 @@ const webService = {
     ): Promise<Subject> => {
         if (isDevTestMode()) {
             const dev = loadDevDashboardData();
-            let updatedSub: any = null;
-            dev.subjects = (dev.subjects || []).map((s: any) => {
+            let updatedSub: Subject | null = null;
+            dev.subjects = dev.subjects.map((s) => {
                 if (String(s._id || s.id) !== String(subjectId)) return s;
                 updatedSub = { ...s, practicals: { total: 10, completed: 0, hardcopy: false, ...(s.practicals || {}), ...data } };
                 return updatedSub;
             });
             localStorage.setItem(DEV_TEST_DATA_KEY, JSON.stringify(dev));
-            return updatedSub as Subject;
+            if (!updatedSub) throw new Error('Subject not found');
+            return updatedSub;
         }
         const response = await api.put(`/api/academic/subjects/${subjectId}`, { practicals: data });
         clearDerivedCaches();
@@ -548,14 +549,15 @@ const webService = {
     ): Promise<Subject> => {
         if (isDevTestMode()) {
             const dev = loadDevDashboardData();
-            let updatedSub: any = null;
-            dev.subjects = (dev.subjects || []).map((s: any) => {
+            let updatedSub: Subject | null = null;
+            dev.subjects = dev.subjects.map((s) => {
                 if (String(s._id || s.id) !== String(subjectId)) return s;
                 updatedSub = { ...s, assignments: { total: 4, completed: 0, hardcopy: false, ...(s.assignments || {}), ...data } };
                 return updatedSub;
             });
             localStorage.setItem(DEV_TEST_DATA_KEY, JSON.stringify(dev));
-            return updatedSub as Subject;
+            if (!updatedSub) throw new Error('Subject not found');
+            return updatedSub;
         }
         const response = await api.put(`/api/academic/subjects/${subjectId}`, { assignments: data });
         clearDerivedCaches();
@@ -815,7 +817,7 @@ const webService = {
 
     updateManualCourse: async (id: string, course: Partial<ManualCourse>) => {
         if (isDevTestMode()) {
-            const list = getDevManualCourses().map((c: any) =>
+            const list = getDevManualCourses().map((c) =>
                 String(c._id || c.id) === String(id) ? { ...c, ...course } : c
             );
             saveDevManualCourses(list);
@@ -828,7 +830,7 @@ const webService = {
 
     deleteManualCourse: async (id: string) => {
         if (isDevTestMode()) {
-            const list = getDevManualCourses().filter((c: any) => String(c._id || c.id) !== String(id));
+            const list = getDevManualCourses().filter((c) => String(c._id || c.id) !== String(id));
             saveDevManualCourses(list);
             return { success: true };
         }
@@ -1096,7 +1098,6 @@ const desktopService = {
         notifyDesktopMutation();
         return { success: true, ...r };
     },
-    createBackup: async () => ({ backup_id: 'local-safety', expires_at: '' }),
     performDriveBackup: async () => desktopDb.driveSyncNow(),
     listDriveBackups: async () => ({ backups: await desktopDb.driveListBackups() }),
     restoreDriveBackup: async (fileId: string) => {

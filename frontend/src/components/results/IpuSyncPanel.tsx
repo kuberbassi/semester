@@ -28,7 +28,7 @@ const IpuSyncPanel: React.FC<{ onDone: () => void | Promise<void> }> = ({ onDone
         if (!enrollment && user?.enrollment_number) {
             setEnrollment(user.enrollment_number);
         }
-    }, [user?.enrollment_number]);
+    }, [enrollment, user?.enrollment_number]);
 
     const loadCaptcha = useCallback(async (preserveError = false) => {
         setLoadingCaptcha(true);

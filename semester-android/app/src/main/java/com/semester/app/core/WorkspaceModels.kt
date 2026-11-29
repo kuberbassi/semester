@@ -280,6 +280,7 @@ data class WorkspaceNote(
     val category: String = "",
     val createdAt: String = "",
     val updatedAt: String = "",
+    val archiveUpdatedAt: String = "",
 ) {
     val isExamMode: Boolean get() = category.equals("exam", ignoreCase = true)
 }
@@ -797,6 +798,7 @@ object WorkspaceJsonParser {
                         category = o.optString("category", ""),
                         createdAt = o.optString("created_at", ""),
                         updatedAt = o.optString("updated_at", ""),
+                        archiveUpdatedAt = o.optString("archive_updated_at", o.optString("updated_at", "")),
                     ),
                 )
             }

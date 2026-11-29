@@ -6,6 +6,8 @@ export interface TodoItem {
     id: string;
     text: string;
     completed: boolean;
+    subject?: string;
+    exam_date?: string;
 }
 
 export interface Note {
@@ -16,6 +18,7 @@ export interface Note {
     todos: TodoItem[];
     is_pinned: boolean;
     is_archived: boolean;
+    archive_updated_at?: string;
     created_at: string;
     updated_at: string;
     color?: string;
@@ -29,7 +32,7 @@ export const useNotes = () => {
             if (isDevTestMode()) {
                 const stored = localStorage.getItem('semester_dev_test_notes');
                 if (stored) {
-                    try { return JSON.parse(stored); } catch {}
+                    try { return JSON.parse(stored); } catch { /* invalid cache; initialize the default below */ }
                 }
                 const initial = getDevInitialNotes();
                 localStorage.setItem('semester_dev_test_notes', JSON.stringify(initial));

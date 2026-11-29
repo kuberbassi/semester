@@ -5,8 +5,6 @@ export interface AuthContextValue {
     user: User | null;
     isAuthenticated: boolean;
     loading: boolean;
-    login: () => void;
-    loginWithGoogle: (code: string) => Promise<void>;
     /** Desktop only: native PKCE Google sign-in in the system browser + Drive auto-sync. */
     loginWithGoogleDesktop?: () => Promise<void>;
     /** Desktop only: open the real local SQLite workspace. */

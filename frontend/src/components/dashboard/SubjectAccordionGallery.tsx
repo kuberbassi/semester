@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useId, useRef, useCallback } from 'react';
+import React, { useState, useId, useRef, useCallback } from 'react';
 import {
     Edit2, Trash2, Award, User, AlertCircle, MapPin, ChevronLeft, ChevronRight,
     BookOpen, FlaskConical, ShieldCheck, AlertTriangle, Stethoscope
@@ -327,17 +327,15 @@ export const SubjectAccordionGallery: React.FC<SubjectAccordionGalleryProps> = (
     // so strips never get crushed or clipped off the right edge.
     const scrollRailMode = subjects.length > 8;
 
-    useEffect(() => {
-        if (subjects.length === 0) return;
-        const exists = subjects.some((s) => normalizeId(s._id || s.id) === activeSubjectId);
-        if (!exists) {
-            setActiveSubjectId(normalizeId(subjects[0]._id || subjects[0].id));
-        }
-    }, [subjects, activeSubjectId]);
+    const selectedSubjectId = subjects.some((subject) =>
+        normalizeId(subject._id || subject.id) === activeSubjectId,
+    )
+        ? activeSubjectId
+        : normalizeId(subjects[0]?._id || subjects[0]?.id || '');
 
     const activeIdx = Math.max(
         0,
-        subjects.findIndex((s) => normalizeId(s._id || s.id) === activeSubjectId)
+        subjects.findIndex((s) => normalizeId(s._id || s.id) === selectedSubjectId)
     );
 
     const activateByIndex = useCallback(
@@ -413,7 +411,7 @@ export const SubjectAccordionGallery: React.FC<SubjectAccordionGalleryProps> = (
             >
                 {subjects.map((subject) => {
                     const id = normalizeId(subject._id || subject.id);
-                    const isActive = id === activeSubjectId;
+                    const isActive = id === selectedSubjectId;
 
                     return (
                         <SubjectLiquidCard
@@ -428,7 +426,7 @@ export const SubjectAccordionGallery: React.FC<SubjectAccordionGalleryProps> = (
                             classesNeeded={classesNeeded}
                             classesCanSkip={classesCanSkip}
                             onActivate={() => {
-                                if (activeSubjectId !== id) {
+                                if (selectedSubjectId !== id) {
                                     haptics.crownTick();
                                     setActiveSubjectId(id);
                                     if (scrollRailMode) {

@@ -37,3 +37,7 @@ uuid = { version = "1", features = ["v4"] }
 regex = "1"
 urlencoding = "2"
 rand = "0.8"
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-process = "2"
+tauri-plugin-updater = "2"

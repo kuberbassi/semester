@@ -3,8 +3,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use chrono::{Datelike, Local, NaiveDate, Utc};
-use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
-use serde_json::{json, Value};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
@@ -24,7 +24,11 @@ fn split_programme_and_branch(prog: &str) -> (String, String) {
     }
     if let (Some(open), Some(close)) = (clean.find('('), clean.rfind(')')) {
         if close > open {
-            let course = clean[..open].trim().trim_end_matches('-').trim().to_string();
+            let course = clean[..open]
+                .trim()
+                .trim_end_matches('-')
+                .trim()
+                .to_string();
             let branch = clean[open + 1..close].trim().to_string();
             return (course, branch);
         }
@@ -36,7 +40,11 @@ fn split_programme_and_branch(prog: &str) -> (String, String) {
 }
 
 fn normalize_batch_from_info(raw_batch: &str, adm_year: &str) -> String {
-    let candidate = if !raw_batch.trim().is_empty() { raw_batch.trim() } else { adm_year.trim() };
+    let candidate = if !raw_batch.trim().is_empty() {
+        raw_batch.trim()
+    } else {
+        adm_year.trim()
+    };
     if candidate.len() == 4 && candidate.chars().all(|c| c.is_ascii_digit()) {
         if let Ok(yr) = candidate.parse::<i32>() {
             if (2015..=2040).contains(&yr) {
@@ -91,16 +99,32 @@ fn unwrap_mongo_val(v: &Value) -> Value {
         if let Some(s) = obj.get("$date") {
             return s.clone();
         }
-        if let Some(s) = obj.get("$numberInt").and_then(|x| x.as_str()).and_then(|x| x.parse::<i64>().ok()) {
+        if let Some(s) = obj
+            .get("$numberInt")
+            .and_then(|x| x.as_str())
+            .and_then(|x| x.parse::<i64>().ok())
+        {
             return json!(s);
         }
-        if let Some(s) = obj.get("$numberLong").and_then(|x| x.as_str()).and_then(|x| x.parse::<i64>().ok()) {
+        if let Some(s) = obj
+            .get("$numberLong")
+            .and_then(|x| x.as_str())
+            .and_then(|x| x.parse::<i64>().ok())
+        {
             return json!(s);
         }
-        if let Some(s) = obj.get("$numberDouble").and_then(|x| x.as_str()).and_then(|x| x.parse::<f64>().ok()) {
+        if let Some(s) = obj
+            .get("$numberDouble")
+            .and_then(|x| x.as_str())
+            .and_then(|x| x.parse::<f64>().ok())
+        {
             return json!(s);
         }
-        if let Some(s) = obj.get("$numberDecimal").and_then(|x| x.as_str()).and_then(|x| x.parse::<f64>().ok()) {
+        if let Some(s) = obj
+            .get("$numberDecimal")
+            .and_then(|x| x.as_str())
+            .and_then(|x| x.parse::<f64>().ok())
+        {
             return json!(s);
         }
     }
@@ -118,8 +142,15 @@ fn val_to_string(v: Option<&Value>) -> String {
 
 fn val_to_i64(v: Option<&Value>, fallback: i64) -> i64 {
     match v.map(unwrap_mongo_val) {
-        Some(Value::Number(n)) => n.as_i64().or_else(|| n.as_f64().map(|f| f.round() as i64)).unwrap_or(fallback),
-        Some(Value::String(s)) => s.trim().parse::<f64>().map(|f| f.round() as i64).unwrap_or(fallback),
+        Some(Value::Number(n)) => n
+            .as_i64()
+            .or_else(|| n.as_f64().map(|f| f.round() as i64))
+            .unwrap_or(fallback),
+        Some(Value::String(s)) => s
+            .trim()
+            .parse::<f64>()
+            .map(|f| f.round() as i64)
+            .unwrap_or(fallback),
         _ => fallback,
     }
 }
@@ -159,7 +190,10 @@ fn normalize_tracker_json(v: Option<&Value>, default_total: i64) -> Value {
     if let Some(obj) = v.and_then(|x| x.as_object()) {
         let total = val_to_i64(obj.get("total"), default_total).max(0);
         let completed = val_to_i64(obj.get("completed"), 0).max(0);
-        let hardcopy = obj.get("hardcopy").and_then(|x| x.as_bool()).unwrap_or(false);
+        let hardcopy = obj
+            .get("hardcopy")
+            .and_then(|x| x.as_bool())
+            .unwrap_or(false);
         json!({
             "total": total,
             "completed": completed,
@@ -344,7 +378,8 @@ fn tokenize_expanded_name(name: &str) -> Vec<String> {
     let mut expanded = Vec::new();
     for t in raw_tokens {
         match t.as_str() {
-            "and" | "of" | "in" | "the" | "for" | "to" | "using" | "with" | "a" | "an" | "i" | "ii" | "iii" | "iv" | "1" | "2" | "3" | "4" => {}
+            "and" | "of" | "in" | "the" | "for" | "to" | "using" | "with" | "a" | "an" | "i"
+            | "ii" | "iii" | "iv" | "1" | "2" | "3" | "4" => {}
             "am" => expanded.extend(["applied".into(), "mathematics".into()]),
             "ap" => expanded.extend(["applied".into(), "physics".into()]),
             "ac" => expanded.extend(["applied".into(), "chemistry".into()]),
@@ -353,7 +388,9 @@ fn tokenize_expanded_name(name: &str) -> Vec<String> {
             "es" => expanded.extend(["electrical".into(), "science".into()]),
             "evs" => expanded.extend(["environmental".into(), "studies".into()]),
             "mp" => expanded.extend(["manufacturing".into(), "processes".into()]),
-            "hv" | "hve" | "hvpe" => expanded.extend(["human".into(), "values".into(), "ethics".into()]),
+            "hv" | "hve" | "hvpe" => {
+                expanded.extend(["human".into(), "values".into(), "ethics".into()])
+            }
             "wt" | "wp" => expanded.extend(["workshop".into(), "practice".into()]),
             "prog" => expanded.push("programming".into()),
             "comm" => expanded.push("communication".into()),
@@ -361,15 +398,26 @@ fn tokenize_expanded_name(name: &str) -> Vec<String> {
             "math" | "maths" => expanded.push("mathematics".into()),
             "chem" => expanded.push("chemistry".into()),
             "phy" => expanded.push("physics".into()),
-            "dlcd" => expanded.extend(["digital".into(), "logic".into(), "computer".into(), "design".into()]),
+            "dlcd" => expanded.extend([
+                "digital".into(),
+                "logic".into(),
+                "computer".into(),
+                "design".into(),
+            ]),
             "ds" => expanded.extend(["data".into(), "structures".into()]),
             "dsa" => expanded.extend(["data".into(), "structures".into(), "algorithms".into()]),
-            "oop" | "oops" => expanded.extend(["object".into(), "oriented".into(), "programming".into()]),
+            "oop" | "oops" => {
+                expanded.extend(["object".into(), "oriented".into(), "programming".into()])
+            }
             "os" => expanded.extend(["operating".into(), "systems".into()]),
             "dbms" => expanded.extend(["database".into(), "management".into(), "systems".into()]),
             "cn" => expanded.extend(["computer".into(), "networks".into()]),
             "daa" => expanded.extend(["design".into(), "analysis".into(), "algorithms".into()]),
-            "coa" => expanded.extend(["computer".into(), "organization".into(), "architecture".into()]),
+            "coa" => expanded.extend([
+                "computer".into(),
+                "organization".into(),
+                "architecture".into(),
+            ]),
             "toc" => expanded.extend(["theory".into(), "computation".into()]),
             "se" => expanded.extend(["software".into(), "engineering".into()]),
             "cm" => expanded.extend(["computational".into(), "methods".into()]),
@@ -467,7 +515,8 @@ struct DashboardSubjectCreditRow {
 
 fn load_dashboard_credit_rows(conn: &Connection) -> Vec<DashboardSubjectCreditRow> {
     let mut rows_out = Vec::new();
-    let Ok(mut stmt) = conn.prepare("SELECT id, semester, code, name, credits FROM subjects") else {
+    let Ok(mut stmt) = conn.prepare("SELECT id, semester, code, name, credits FROM subjects")
+    else {
         return rows_out;
     };
     let Ok(iter) = stmt.query_map([], |r| {
@@ -517,7 +566,11 @@ fn find_matching_dashboard_subject<'a>(
         if let Some(hit) = dashboard_rows
             .iter()
             .find(|r| r.semester == semester && r.code_key == ckey && r.credits > 0)
-            .or_else(|| dashboard_rows.iter().find(|r| r.semester == semester && r.code_key == ckey))
+            .or_else(|| {
+                dashboard_rows
+                    .iter()
+                    .find(|r| r.semester == semester && r.code_key == ckey)
+            })
         {
             return Some(hit);
         }
@@ -598,7 +651,10 @@ fn find_matching_dashboard_subject<'a>(
             // Prefer subjects that actually have credits > 0 when scores tie
             let tie_bonus = if r.credits > 0 { 0.02 } else { 0.0 };
             let total_score = score + tie_bonus;
-            if best_match.map(|(_, prev)| total_score > prev).unwrap_or(true) {
+            if best_match
+                .map(|(_, prev)| total_score > prev)
+                .unwrap_or(true)
+            {
                 best_match = Some((r, total_score));
             }
         }
@@ -789,7 +845,8 @@ impl DesktopDb {
                 color TEXT NOT NULL DEFAULT '',
                 category TEXT NOT NULL DEFAULT '',
                 created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL
+                updated_at TEXT NOT NULL,
+                archive_updated_at TEXT NOT NULL DEFAULT ''
             );
 
             CREATE TABLE IF NOT EXISTS system_logs (
@@ -831,6 +888,15 @@ impl DesktopDb {
             "ALTER TABLE timetable_periods ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''",
             [],
         );
+        let _ = conn.execute(
+            "ALTER TABLE notes ADD COLUMN archive_updated_at TEXT NOT NULL DEFAULT ''",
+            [],
+        );
+        conn.execute(
+            "UPDATE notes SET archive_updated_at = updated_at WHERE archive_updated_at = ''",
+            [],
+        )
+        .map_err(|e| e.to_string())?;
 
         let ts = now_iso();
         conn.execute(
@@ -875,12 +941,132 @@ impl DesktopDb {
         );
     }
 
+    fn record_workspace_wipe_tombstones_tx(tx: &rusqlite::Transaction<'_>) -> rusqlite::Result<()> {
+        let tombstone = |entity: &str, key: &str| -> rusqlite::Result<()> {
+            let key = key.trim();
+            if key.is_empty() {
+                return Ok(());
+            }
+            tx.execute(
+                "INSERT OR REPLACE INTO sync_tombstones (entity, record_key, deleted_at) VALUES (?1, ?2, ?3)",
+                params![entity, key, now_iso()],
+            )?;
+            Ok(())
+        };
+
+        let subject_ids = {
+            let mut stmt = tx.prepare("SELECT id FROM subjects")?;
+            stmt.query_map([], |row| row.get::<_, String>(0))?
+                .collect::<Result<Vec<_>, _>>()?
+        };
+        for id in subject_ids {
+            tombstone("subject", &id)?;
+        }
+
+        let logs = {
+            let mut stmt =
+                tx.prepare("SELECT id, subject_id, date, log_type FROM attendance_logs")?;
+            stmt.query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, String>(3)?,
+                ))
+            })?
+            .collect::<Result<Vec<_>, _>>()?
+        };
+        for (id, subject_id, date, log_type) in logs {
+            let clean_date = date.get(..10).unwrap_or(&date);
+            let clean_type = if log_type.trim().is_empty() {
+                "lecture"
+            } else {
+                log_type.trim()
+            };
+            tombstone("attendance_log", &id)?;
+            tombstone(
+                "attendance_log",
+                &format!(
+                    "{}|{}|{}",
+                    subject_id,
+                    clean_date,
+                    clean_type.to_lowercase()
+                ),
+            )?;
+        }
+
+        let slots = {
+            let mut stmt =
+                tx.prepare("SELECT id, semester, day, start_time FROM timetable_slots")?;
+            stmt.query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, i64>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, String>(3)?,
+                ))
+            })?
+            .collect::<Result<Vec<_>, _>>()?
+        };
+        for (id, semester, day, start) in slots {
+            tombstone("timetable_slot", &id)?;
+            tombstone(
+                "timetable_slot",
+                &format!("{}|{}|{}", semester, day, start.trim().to_lowercase()),
+            )?;
+        }
+
+        for (entity, query) in [
+            ("manual_course", "SELECT id FROM manual_courses"),
+            ("note", "SELECT id FROM notes"),
+        ] {
+            let ids = {
+                let mut stmt = tx.prepare(query)?;
+                stmt.query_map([], |row| row.get::<_, String>(0))?
+                    .collect::<Result<Vec<_>, _>>()?
+            };
+            for id in ids {
+                tombstone(entity, &id)?;
+            }
+        }
+
+        let semesters = {
+            let mut stmt = tx.prepare("SELECT semester FROM semester_results")?;
+            stmt.query_map([], |row| row.get::<_, i64>(0))?
+                .collect::<Result<Vec<_>, _>>()?
+        };
+        for semester in semesters {
+            tombstone("semester_result", &semester.to_string())?;
+        }
+
+        // Timetable structures are versioned by semester and use tombstones just like slots.
+        // Include every supported semester so an older peer cannot restore a structure
+        // that was present only on that device.
+        let mut semesters = (1..=8).collect::<Vec<i64>>();
+        let stored_semesters = {
+            let mut stmt = tx.prepare("SELECT semester FROM timetable_periods")?;
+            stmt.query_map([], |row| row.get::<_, i64>(0))?
+                .collect::<Result<Vec<_>, _>>()?
+        };
+        semesters.extend(stored_semesters);
+        semesters.sort_unstable();
+        semesters.dedup();
+        for semester in semesters {
+            tombstone("timetable_periods", &semester.to_string())?;
+        }
+
+        Ok(())
+    }
+
     /// Garbage-collects tombstones older than `max_age_days` locally so `sync_tombstones` stays tiny.
     pub fn prune_old_tombstones(&self, max_age_days: i64) -> Result<usize, String> {
         let cutoff = (Utc::now() - chrono::Duration::days(max_age_days.max(1))).to_rfc3339();
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
         let removed = conn
-            .execute("DELETE FROM sync_tombstones WHERE deleted_at < ?1", params![cutoff])
+            .execute(
+                "DELETE FROM sync_tombstones WHERE deleted_at < ?1",
+                params![cutoff],
+            )
             .map_err(|e| e.to_string())?;
         Ok(removed)
     }
@@ -916,7 +1102,9 @@ impl DesktopDb {
     /// Reads and decrypts a Windows DPAPI-protected secret from `sync_meta`.
     pub fn get_secret(&self, key: &str) -> Result<Option<String>, String> {
         match self.get_meta(key)? {
-            Some(stored) if !stored.is_empty() => Ok(Some(crate::crypto::unprotect_secret(&stored)?)),
+            Some(stored) if !stored.is_empty() => {
+                Ok(Some(crate::crypto::unprotect_secret(&stored)?))
+            }
             _ => Ok(None),
         }
     }
@@ -940,7 +1128,12 @@ impl DesktopDb {
             .unwrap_or_else(|| Path::new("."))
             .join("safety_backups");
         std::fs::create_dir_all(&backups_dir).map_err(|e| e.to_string())?;
-        let fname = format!("semester_{}_{}.db", tag, Utc::now().format("%Y%m%d_%H%M%S"));
+        let fname = format!(
+            "semester_{}_{}_{}.db",
+            tag,
+            Utc::now().format("%Y%m%d_%H%M%S_%3f"),
+            Uuid::new_v4()
+        );
         let target = backups_dir.join(fname);
         let escaped = target.to_string_lossy().replace('\'', "''");
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
@@ -1037,7 +1230,10 @@ impl DesktopDb {
                 map.insert("current_semester".to_string(), json!(s));
                 map.insert("semester".to_string(), json!(s));
             }
-            if let Some(v) = p.get("attendance_threshold").or_else(|| p.get("target_attendance")) {
+            if let Some(v) = p
+                .get("attendance_threshold")
+                .or_else(|| p.get("target_attendance"))
+            {
                 let t = val_to_i64(Some(v), 75).clamp(1, 100);
                 map.insert("attendance_threshold".to_string(), json!(t));
             }
@@ -1078,7 +1274,11 @@ impl DesktopDb {
             ],
         )
         .map_err(|e| e.to_string())?;
-        Self::append_log_tx(&tx, "Profile Updated", "Updated student profile and preferences");
+        Self::append_log_tx(
+            &tx,
+            "Profile Updated",
+            "Updated student profile and preferences",
+        );
         tx.commit().map_err(|e| e.to_string())?;
         drop(conn);
         self.get_profile()
@@ -1093,7 +1293,9 @@ impl DesktopDb {
             .unwrap_or_default();
         prefs.insert(
             "attendance_threshold".to_string(),
-            prof.get("attendance_threshold").cloned().unwrap_or(json!(75)),
+            prof.get("attendance_threshold")
+                .cloned()
+                .unwrap_or(json!(75)),
         );
         prefs.insert(
             "warning_threshold".to_string(),
@@ -1109,8 +1311,12 @@ impl DesktopDb {
                 dst.insert(k.clone(), v.clone());
             }
         }
-        let att_t = patch.get("attendance_threshold").map(|v| val_to_i64(Some(v), 75).clamp(1, 100));
-        let warn_t = patch.get("warning_threshold").map(|v| val_to_i64(Some(v), 76).clamp(1, 100));
+        let att_t = patch
+            .get("attendance_threshold")
+            .map(|v| val_to_i64(Some(v), 75).clamp(1, 100));
+        let warn_t = patch
+            .get("warning_threshold")
+            .map(|v| val_to_i64(Some(v), 76).clamp(1, 100));
 
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
         let prefs_str = serde_json::to_string(&prefs).unwrap_or_else(|_| "{}".to_string());
@@ -1151,7 +1357,8 @@ impl DesktopDb {
         let created_at: String = r.get::<_, String>(16).unwrap_or_default();
         let updated_at: String = r.get::<_, String>(17).unwrap_or_default();
 
-        let categories: Value = serde_json::from_str(&categories_str).unwrap_or_else(|_| json!(["Theory"]));
+        let categories: Value =
+            serde_json::from_str(&categories_str).unwrap_or_else(|_| json!(["Theory"]));
         let practicals: Value = serde_json::from_str(&practicals_str)
             .unwrap_or_else(|_| json!({ "total": 10, "completed": 0, "hardcopy": false }));
         let assignments: Value = serde_json::from_str(&assignments_str)
@@ -1212,7 +1419,8 @@ impl DesktopDb {
             let rows = stmt
                 .query_map(params![sem], |r| Self::map_subject_row(r, default_target))
                 .map_err(|e| e.to_string())?;
-            rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+            rows.collect::<Result<Vec<_>, _>>()
+                .map_err(|e| e.to_string())
         } else {
             let mut stmt = conn
                 .prepare(
@@ -1227,7 +1435,8 @@ impl DesktopDb {
             let rows = stmt
                 .query_map([], |r| Self::map_subject_row(r, default_target))
                 .map_err(|e| e.to_string())?;
-            rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+            rows.collect::<Result<Vec<_>, _>>()
+                .map_err(|e| e.to_string())
         }
     }
 
@@ -1272,7 +1481,8 @@ impl DesktopDb {
             .filter(|v| v.is_array())
             .cloned()
             .unwrap_or_else(|| json!(["Theory"]));
-        let cats_str = serde_json::to_string(&categories_val).unwrap_or_else(|_| "[\"Theory\"]".to_string());
+        let cats_str =
+            serde_json::to_string(&categories_val).unwrap_or_else(|_| "[\"Theory\"]".to_string());
         let is_prac = categories_val
             .as_array()
             .map(|a| a.iter().any(|x| x.as_str() == Some("Practical")))
@@ -1280,7 +1490,11 @@ impl DesktopDb {
         let subject_type = {
             let given = val_to_string(payload.get("type"));
             if given.is_empty() {
-                if is_prac { "practical".to_string() } else { "theory".to_string() }
+                if is_prac {
+                    "practical".to_string()
+                } else {
+                    "theory".to_string()
+                }
             } else {
                 given
             }
@@ -1300,10 +1514,26 @@ impl DesktopDb {
                 target, syllabus, created_at, updated_at
             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 0, 0, 0, ?10, '', ?11, ?11)
             "#,
-            params![id, name, code, professor, classroom, semester, subject_type, cats_str, credits, target, ts],
+            params![
+                id,
+                name,
+                code,
+                professor,
+                classroom,
+                semester,
+                subject_type,
+                cats_str,
+                credits,
+                target,
+                ts
+            ],
         )
         .map_err(|e| e.to_string())?;
-        Self::append_log_tx(&tx, "Subject Added", &format!("Created subject {} (Semester {})", name, semester));
+        Self::append_log_tx(
+            &tx,
+            "Subject Added",
+            &format!("Created subject {} (Semester {})", name, semester),
+        );
         tx.commit().map_err(|e| e.to_string())?;
         drop(conn);
 
@@ -1363,8 +1593,14 @@ impl DesktopDb {
             .get("categories")
             .filter(|v| v.is_array())
             .cloned()
-            .unwrap_or_else(|| existing.get("categories").cloned().unwrap_or_else(|| json!(["Theory"])));
-        let cats_str = serde_json::to_string(&categories_val).unwrap_or_else(|_| "[\"Theory\"]".to_string());
+            .unwrap_or_else(|| {
+                existing
+                    .get("categories")
+                    .cloned()
+                    .unwrap_or_else(|| json!(["Theory"]))
+            });
+        let cats_str =
+            serde_json::to_string(&categories_val).unwrap_or_else(|_| "[\"Theory\"]".to_string());
 
         let mut practicals = existing
             .get("practicals")
@@ -1459,13 +1695,20 @@ impl DesktopDb {
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|e| e.to_string())?;
         let name: Option<String> = tx
-            .query_row("SELECT name FROM subjects WHERE id = ?1", params![subject_id], |r| r.get(0))
+            .query_row(
+                "SELECT name FROM subjects WHERE id = ?1",
+                params![subject_id],
+                |r| r.get(0),
+            )
             .optional()
             .map_err(|e| e.to_string())?;
         let deleted = tx
             .execute("DELETE FROM subjects WHERE id = ?1", params![subject_id])
             .map_err(|e| e.to_string())?;
-        let _ = tx.execute("DELETE FROM timetable_slots WHERE subject_id = ?1", params![subject_id]);
+        let _ = tx.execute(
+            "DELETE FROM timetable_slots WHERE subject_id = ?1",
+            params![subject_id],
+        );
         if deleted > 0 {
             Self::record_tombstone_tx(&tx, "subject", subject_id);
         }
@@ -1490,7 +1733,11 @@ impl DesktopDb {
     ) -> Result<Value, String> {
         let status = normalize_status(status_raw);
         let clean_date = if date.len() >= 10 { &date[..10] } else { date };
-        let clean_type = if log_type.trim().is_empty() { "Lecture" } else { log_type.trim() };
+        let clean_type = if log_type.trim().is_empty() {
+            "Lecture"
+        } else {
+            log_type.trim()
+        };
 
         let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
         let tx = conn
@@ -1517,7 +1764,9 @@ impl DesktopDb {
             .optional()
             .map_err(|e| e.to_string())?;
 
-        let (log_id, new_att, new_tot, new_med, was_duplicate) = if let Some((eid, old_status)) = existing {
+        let (log_id, new_att, new_tot, new_med, was_duplicate) = if let Some((eid, old_status)) =
+            existing
+        {
             let (oa, ot, om) = status_deltas(&old_status);
             let (na, nt, nm) = status_deltas(status);
             let next_att = (cur_att - oa + na).max(0);
@@ -1591,7 +1840,13 @@ impl DesktopDb {
         }))
     }
 
-    pub fn edit_attendance(&self, log_id: &str, status_raw: &str, notes: Option<&str>, date: Option<&str>) -> Result<Value, String> {
+    pub fn edit_attendance(
+        &self,
+        log_id: &str,
+        status_raw: &str,
+        notes: Option<&str>,
+        date: Option<&str>,
+    ) -> Result<Value, String> {
         let status = normalize_status(status_raw);
         let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
         let tx = conn
@@ -1619,7 +1874,9 @@ impl DesktopDb {
         let next_att = (cur_att - oa + na).max(0);
         let next_tot = (cur_tot - ot + nt).max(0);
         let next_med = (cur_med - om + nm).max(0);
-        let next_date = date.map(|d| if d.len() >= 10 { &d[..10] } else { d }).unwrap_or(&old_date);
+        let next_date = date
+            .map(|d| if d.len() >= 10 { &d[..10] } else { d })
+            .unwrap_or(&old_date);
         let next_notes = notes.unwrap_or(&old_notes);
 
         tx.execute(
@@ -1681,7 +1938,11 @@ impl DesktopDb {
             tx.execute("DELETE FROM attendance_logs WHERE id = ?1", params![log_id])
                 .map_err(|e| e.to_string())?;
             let clean_date = if date.len() >= 10 { &date[..10] } else { &date };
-            let clean_type = if log_type.trim().is_empty() { "lecture".to_string() } else { log_type.trim().to_lowercase() };
+            let clean_type = if log_type.trim().is_empty() {
+                "lecture".to_string()
+            } else {
+                log_type.trim().to_lowercase()
+            };
             let nat_key = format!("{}|{}|{}", subject_id, clean_date, clean_type);
             Self::record_tombstone_tx(&tx, "attendance_log", log_id);
             Self::record_tombstone_tx(&tx, "attendance_log", &nat_key);
@@ -1695,7 +1956,13 @@ impl DesktopDb {
         Ok(json!({ "message": "Attendance deleted" }))
     }
 
-    pub fn mark_all_attendance(&self, classes: &[Value], status_raw: &str, date: &str, semester: i64) -> Result<Value, String> {
+    pub fn mark_all_attendance(
+        &self,
+        classes: &[Value],
+        status_raw: &str,
+        date: &str,
+        semester: i64,
+    ) -> Result<Value, String> {
         let mut logs = Vec::new();
         for cls in classes {
             let sid = val_to_string(cls.get("subject_id"));
@@ -1728,7 +1995,12 @@ impl DesktopDb {
         }))
     }
 
-    pub fn get_calendar_data(&self, year: i32, month: u32, semester: Option<i64>) -> Result<Vec<Value>, String> {
+    pub fn get_calendar_data(
+        &self,
+        year: i32,
+        month: u32,
+        semester: Option<i64>,
+    ) -> Result<Vec<Value>, String> {
         let prefix = format!("{:04}-{:02}-%", year, month);
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
         let map_row = |r: &rusqlite::Row<'_>| -> rusqlite::Result<Value> {
@@ -1759,8 +2031,11 @@ impl DesktopDb {
                     "#,
                 )
                 .map_err(|e| e.to_string())?;
-            let rows = stmt.query_map(params![prefix, sem], map_row).map_err(|e| e.to_string())?;
-            rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+            let rows = stmt
+                .query_map(params![prefix, sem], map_row)
+                .map_err(|e| e.to_string())?;
+            rows.collect::<Result<Vec<_>, _>>()
+                .map_err(|e| e.to_string())
         } else {
             let mut stmt = conn
                 .prepare(
@@ -1772,12 +2047,19 @@ impl DesktopDb {
                     "#,
                 )
                 .map_err(|e| e.to_string())?;
-            let rows = stmt.query_map(params![prefix], map_row).map_err(|e| e.to_string())?;
-            rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+            let rows = stmt
+                .query_map(params![prefix], map_row)
+                .map_err(|e| e.to_string())?;
+            rows.collect::<Result<Vec<_>, _>>()
+                .map_err(|e| e.to_string())
         }
     }
 
-    pub fn get_logs_for_date(&self, date: &str, semester: Option<i64>) -> Result<Vec<Value>, String> {
+    pub fn get_logs_for_date(
+        &self,
+        date: &str,
+        semester: Option<i64>,
+    ) -> Result<Vec<Value>, String> {
         let clean = if date.len() >= 10 { &date[..10] } else { date };
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
         let map_row = |r: &rusqlite::Row<'_>| -> rusqlite::Result<Value> {
@@ -1803,22 +2085,29 @@ impl DesktopDb {
                     "SELECT id, subject_id, subject_name, date, status, log_type, notes, semester, substituted_by, timestamp FROM attendance_logs WHERE date = ?1 AND semester = ?2 ORDER BY timestamp ASC",
                 )
                 .map_err(|e| e.to_string())?;
-            let rows = stmt.query_map(params![clean, sem], map_row).map_err(|e| e.to_string())?;
-            rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+            let rows = stmt
+                .query_map(params![clean, sem], map_row)
+                .map_err(|e| e.to_string())?;
+            rows.collect::<Result<Vec<_>, _>>()
+                .map_err(|e| e.to_string())
         } else {
             let mut stmt = conn
                 .prepare(
                     "SELECT id, subject_id, subject_name, date, status, log_type, notes, semester, substituted_by, timestamp FROM attendance_logs WHERE date = ?1 ORDER BY timestamp ASC",
                 )
                 .map_err(|e| e.to_string())?;
-            let rows = stmt.query_map(params![clean], map_row).map_err(|e| e.to_string())?;
-            rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+            let rows = stmt
+                .query_map(params![clean], map_row)
+                .map_err(|e| e.to_string())?;
+            rows.collect::<Result<Vec<_>, _>>()
+                .map_err(|e| e.to_string())
         }
     }
 
     pub fn get_classes_for_date(&self, date: &str, semester: i64) -> Result<Vec<Value>, String> {
         let clean = if date.len() >= 10 { &date[..10] } else { date };
-        let parsed = NaiveDate::parse_from_str(clean, "%Y-%m-%d").unwrap_or_else(|_| Local::now().date_naive());
+        let parsed = NaiveDate::parse_from_str(clean, "%Y-%m-%d")
+            .unwrap_or_else(|_| Local::now().date_naive());
         let day_name = match parsed.weekday() {
             chrono::Weekday::Mon => "Monday",
             chrono::Weekday::Tue => "Tuesday",
@@ -1870,7 +2159,9 @@ impl DesktopDb {
             logs_by_sub.entry(sid).or_default().push(log.clone());
         }
         for sub_logs in logs_by_sub.values_mut() {
-            sub_logs.sort_by(|a, b| val_to_string(a.get("timestamp")).cmp(&val_to_string(b.get("timestamp"))));
+            sub_logs.sort_by(|a, b| {
+                val_to_string(a.get("timestamp")).cmp(&val_to_string(b.get("timestamp")))
+            });
         }
 
         let mut matched_log_ids: HashSet<String> = HashSet::new();
@@ -1882,7 +2173,11 @@ impl DesktopDb {
             let sid = val_to_string(slot.get("subject_id"));
             let slot_type = {
                 let st = val_to_string(slot.get("type"));
-                if st.is_empty() { "class".to_string() } else { st }
+                if st.is_empty() {
+                    "class".to_string()
+                } else {
+                    st
+                }
             };
             let start = val_to_string(slot.get("start_time").or_else(|| slot.get("startTime")));
 
@@ -1891,7 +2186,11 @@ impl DesktopDb {
                 let prev_sid = val_to_string(prev_slot.get("subject_id"));
                 let prev_type = {
                     let st = val_to_string(prev_slot.get("type"));
-                    if st.is_empty() { "class".to_string() } else { st }
+                    if st.is_empty() {
+                        "class".to_string()
+                    } else {
+                        st
+                    }
                 };
                 *sched_pos == *prev_pos + 1 && prev_sid == sid && prev_type == slot_type
             } else {
@@ -1901,8 +2200,15 @@ impl DesktopDb {
             let attendance_type = if continues_previous {
                 block_types[idx - 1].clone()
             } else {
-                let key_start = if start.is_empty() { idx.to_string() } else { start.clone() };
-                format!("{}::{}", slot_type, key_start).chars().take(50).collect()
+                let key_start = if start.is_empty() {
+                    idx.to_string()
+                } else {
+                    start.clone()
+                };
+                format!("{}::{}", slot_type, key_start)
+                    .chars()
+                    .take(50)
+                    .collect()
             };
             block_types.push(attendance_type.clone());
 
@@ -1912,7 +2218,8 @@ impl DesktopDb {
                 .iter()
                 .find(|l| {
                     let lid = val_to_string(l.get("_id").or_else(|| l.get("id")));
-                    val_to_string(l.get("type")) == attendance_type && !matched_log_ids.contains(&lid)
+                    val_to_string(l.get("type")) == attendance_type
+                        && !matched_log_ids.contains(&lid)
                 })
                 .cloned();
 
@@ -1921,7 +2228,8 @@ impl DesktopDb {
                     .iter()
                     .filter(|l| {
                         let lid = val_to_string(l.get("_id").or_else(|| l.get("id")));
-                        !val_to_string(l.get("type")).contains("::") && !matched_log_ids.contains(&lid)
+                        !val_to_string(l.get("type")).contains("::")
+                            && !matched_log_ids.contains(&lid)
                     })
                     .collect();
                 let next_idx = *legacy_idx_by_sub.get(&sid).unwrap_or(&0);
@@ -1949,7 +2257,9 @@ impl DesktopDb {
             let name = sub
                 .map(|s| val_to_string(s.get("name")))
                 .filter(|s| !s.is_empty())
-                .unwrap_or_else(|| val_to_string(slot.get("subject_name").or_else(|| slot.get("label"))));
+                .unwrap_or_else(|| {
+                    val_to_string(slot.get("subject_name").or_else(|| slot.get("label")))
+                });
             let start = val_to_string(slot.get("start_time").or_else(|| slot.get("startTime")));
             let end = val_to_string(slot.get("end_time").or_else(|| slot.get("endTime")));
             let time_str = if !start.is_empty() && !end.is_empty() {
@@ -1959,7 +2269,11 @@ impl DesktopDb {
             };
             let slot_type = {
                 let st = val_to_string(slot.get("type"));
-                if st.is_empty() { "class".to_string() } else { st }
+                if st.is_empty() {
+                    "class".to_string()
+                } else {
+                    st
+                }
             };
             let attendance_type = &block_types[idx];
             let matched_log = slot_logs[idx].as_ref();
@@ -1988,7 +2302,9 @@ impl DesktopDb {
         if results.is_empty() && !matches!(day_name, "Sunday") && !subjects.is_empty() {
             for sub in &subjects {
                 let sid = val_to_string(sub.get("_id"));
-                let matched_log = logs.iter().find(|l| val_to_string(l.get("subject_id")) == sid);
+                let matched_log = logs
+                    .iter()
+                    .find(|l| val_to_string(l.get("subject_id")) == sid);
                 results.push(json!({
                     "_id": sid,
                     "subject_id": sid,
@@ -2114,7 +2430,14 @@ impl DesktopDb {
             )
             .map_err(|e| e.to_string())?;
         let mut schedule: serde_json::Map<String, Value> = serde_json::Map::new();
-        for d in ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] {
+        for d in [
+            "Monday",
+            "Tuesday",
+            "Wednesday",
+            "Thursday",
+            "Friday",
+            "Saturday",
+        ] {
             schedule.insert(d.to_string(), json!([]));
         }
         let rows = stmt
@@ -2164,7 +2487,9 @@ impl DesktopDb {
         // Chronological sort (AM/PM & 24h aware) instead of ASCII string order
         for slots_val in schedule.values_mut() {
             if let Some(arr) = slots_val.as_array_mut() {
-                arr.sort_by_key(|slot| parse_time_to_minutes(&val_to_string(slot.get("start_time"))));
+                arr.sort_by_key(|slot| {
+                    parse_time_to_minutes(&val_to_string(slot.get("start_time")))
+                });
             }
         }
 
@@ -2212,7 +2537,11 @@ impl DesktopDb {
 
         let id = {
             let given = val_to_string(slot.get("id").or_else(|| slot.get("_id")));
-            if given.is_empty() { Uuid::new_v4().to_string() } else { given }
+            if given.is_empty() {
+                Uuid::new_v4().to_string()
+            } else {
+                given
+            }
         };
         let ts = now_iso();
 
@@ -2286,7 +2615,10 @@ impl DesktopDb {
             });
 
         let mut deleted = tx
-            .execute("DELETE FROM timetable_slots WHERE id = ?1", params![slot_id])
+            .execute(
+                "DELETE FROM timetable_slots WHERE id = ?1",
+                params![slot_id],
+            )
             .map_err(|e| e.to_string())?;
         if deleted == 0 {
             if let (Some(d), Some(s)) = (fallback_day, fallback_start) {
@@ -2300,7 +2632,12 @@ impl DesktopDb {
         }
         if let Some((found_id, found_sem, found_day, found_start)) = existing {
             Self::record_tombstone_tx(&tx, "timetable_slot", &found_id);
-            let nat_key = format!("{}|{}|{}", found_sem, found_day, found_start.trim().to_lowercase());
+            let nat_key = format!(
+                "{}|{}|{}",
+                found_sem,
+                found_day,
+                found_start.trim().to_lowercase()
+            );
             Self::record_tombstone_tx(&tx, "timetable_slot", &nat_key);
         } else if deleted > 0 {
             Self::record_tombstone_tx(&tx, "timetable_slot", slot_id);
@@ -2336,10 +2673,15 @@ impl DesktopDb {
                 }))
             })
             .map_err(|e| e.to_string())?;
-        rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())
     }
 
-    pub fn upsert_manual_course(&self, course_id: Option<&str>, payload: &Value) -> Result<Value, String> {
+    pub fn upsert_manual_course(
+        &self,
+        course_id: Option<&str>,
+        payload: &Value,
+    ) -> Result<Value, String> {
         let id = course_id
             .filter(|s| !s.is_empty())
             .map(|s| s.to_string())
@@ -2351,10 +2693,20 @@ impl DesktopDb {
         let title = val_to_string(payload.get("title").or_else(|| payload.get("name")));
         let platform = {
             let p = val_to_string(payload.get("platform").or_else(|| payload.get("provider")));
-            if p.is_empty() { "custom".to_string() } else { p }
+            if p.is_empty() {
+                "custom".to_string()
+            } else {
+                p
+            }
         };
         let url = val_to_string(payload.get("url"));
-        let progress = val_to_i64(payload.get("progress").or_else(|| payload.get("percentage")), 0).clamp(0, 100);
+        let progress = val_to_i64(
+            payload
+                .get("progress")
+                .or_else(|| payload.get("percentage")),
+            0,
+        )
+        .clamp(0, 100);
         let enrolled = val_to_string(payload.get("enrolledDate"));
         let target = val_to_string(payload.get("targetCompletionDate"));
         let instructor = val_to_string(payload.get("instructor"));
@@ -2419,12 +2771,15 @@ impl DesktopDb {
         // Preserve any prior manual credit overrides stored on Results across IPU portal re-syncs
         let mut prior_manual_credits: HashMap<(i64, String), i64> = HashMap::new();
         if let Ok(mut m_stmt) = tx.prepare("SELECT semester, subjects_json FROM semester_results") {
-            if let Ok(rows) = m_stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))) {
+            if let Ok(rows) =
+                m_stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))
+            {
                 for (s_num, s_json) in rows.flatten() {
                     if let Ok(arr) = serde_json::from_str::<Vec<Value>>(&s_json) {
                         for item in arr {
                             if val_to_string(item.get("credit_source")) == "manual" {
-                                let (ck, _) = canonical_subject_code(&val_to_string(item.get("code")));
+                                let (ck, _) =
+                                    canonical_subject_code(&val_to_string(item.get("code")));
                                 let nk = normalize_lookup_key(&val_to_string(item.get("name")));
                                 let cr = val_to_i64(item.get("credits"), -1);
                                 if cr >= 0 {
@@ -2455,9 +2810,17 @@ impl DesktopDb {
             }
             let sem_label = {
                 let s = val_to_string(sem.get("semester_label"));
-                if s.is_empty() { format!("Semester {}", sem_num) } else { s }
+                if s.is_empty() {
+                    format!("Semester {}", sem_num)
+                } else {
+                    s
+                }
             };
-            let subjects_raw = sem.get("subjects").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+            let subjects_raw = sem
+                .get("subjects")
+                .and_then(|v| v.as_array())
+                .cloned()
+                .unwrap_or_default();
 
             // Normalize subjects and accurately compute official IPU credit-weighted SGPA
             let mut normalized_subs = Vec::new();
@@ -2468,7 +2831,10 @@ impl DesktopDb {
 
             for sub in subjects_raw {
                 let name = val_to_string(sub.get("name").or_else(|| sub.get("subject_name")));
-                let code = val_to_string(sub.get("code").or_else(|| sub.get("paper_code").or_else(|| sub.get("subject_code"))));
+                let code = val_to_string(
+                    sub.get("code")
+                        .or_else(|| sub.get("paper_code").or_else(|| sub.get("subject_code"))),
+                );
                 let upper = name.to_uppercase();
                 let is_lab = upper.contains("LAB")
                     || upper.contains("PRACTICAL")
@@ -2496,25 +2862,46 @@ impl DesktopDb {
                 } else {
                     "portal"
                 };
-                let (credits, credit_source, matched_subject_id) =
-                    resolve_subject_credits(&dashboard_credits, sem_num, &code, &name, explicit_c, stored_src);
+                let (credits, credit_source, matched_subject_id) = resolve_subject_credits(
+                    &dashboard_credits,
+                    sem_num,
+                    &code,
+                    &name,
+                    explicit_c,
+                    stored_src,
+                );
 
                 let internal_str = val_to_string(
                     sub.get("internal")
-                        .or_else(|| if is_lab { sub.get("internal_practical") } else { sub.get("internal_theory") })
+                        .or_else(|| {
+                            if is_lab {
+                                sub.get("internal_practical")
+                            } else {
+                                sub.get("internal_theory")
+                            }
+                        })
                         .or_else(|| sub.get("internal_theory"))
                         .or_else(|| sub.get("internal_practical")),
                 );
                 let external_str = val_to_string(
                     sub.get("external")
-                        .or_else(|| if is_lab { sub.get("external_practical") } else { sub.get("external_theory") })
+                        .or_else(|| {
+                            if is_lab {
+                                sub.get("external_practical")
+                            } else {
+                                sub.get("external_theory")
+                            }
+                        })
                         .or_else(|| sub.get("external_theory"))
                         .or_else(|| sub.get("external_practical")),
                 );
                 let int_num = internal_str.trim().parse::<f64>().unwrap_or(0.0);
                 let ext_num = external_str.trim().parse::<f64>().unwrap_or(0.0);
 
-                let is_pending = sub.get("is_pending").and_then(|v| v.as_bool()).unwrap_or(false);
+                let is_pending = sub
+                    .get("is_pending")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
                 let total_marks = if is_pending {
                     None
                 } else if let Some(tm) = sub.get("total_marks").and_then(|v| v.as_f64()) {
@@ -2578,7 +2965,8 @@ impl DesktopDb {
                 (reported_sgpa * 100.0).round() / 100.0
             };
 
-            let subs_json = serde_json::to_string(&normalized_subs).unwrap_or_else(|_| "[]".to_string());
+            let subs_json =
+                serde_json::to_string(&normalized_subs).unwrap_or_else(|_| "[]".to_string());
             tx.execute(
                 r#"
                 INSERT OR REPLACE INTO semester_results (
@@ -2606,8 +2994,16 @@ impl DesktopDb {
         // Enrich local user profile from official student info if present (including smart course/branch/batch split)
         if let Some(info) = student_info.as_object() {
             let name = val_to_string(info.get("name").or_else(|| info.get("stname")));
-            let inst = val_to_string(info.get("institution").or_else(|| info.get("institute")).or_else(|| info.get("iname")));
-            let prog = val_to_string(info.get("programme").or_else(|| info.get("program")).or_else(|| info.get("prgname")));
+            let inst = val_to_string(
+                info.get("institution")
+                    .or_else(|| info.get("institute"))
+                    .or_else(|| info.get("iname")),
+            );
+            let prog = val_to_string(
+                info.get("programme")
+                    .or_else(|| info.get("program"))
+                    .or_else(|| info.get("prgname")),
+            );
             let (parsed_course, parsed_branch) = split_programme_and_branch(&prog);
             let raw_batch = val_to_string(info.get("batch").or_else(|| info.get("byoa")));
             let adm = val_to_string(info.get("admission_year").or_else(|| info.get("yoa")));
@@ -2615,7 +3011,10 @@ impl DesktopDb {
             let enroll = if !enrollment_number.is_empty() {
                 enrollment_number.to_string()
             } else {
-                val_to_string(info.get("roll_no").or_else(|| info.get("enrollment_number")))
+                val_to_string(
+                    info.get("roll_no")
+                        .or_else(|| info.get("enrollment_number")),
+                )
             };
 
             let _ = tx.execute(
@@ -2639,7 +3038,11 @@ impl DesktopDb {
         Self::append_log_tx(
             &tx,
             "Results Synced",
-            &format!("Saved {} semester result(s) from {}", semesters.len(), source),
+            &format!(
+                "Saved {} semester result(s) from {}",
+                semesters.len(),
+                source
+            ),
         );
         tx.commit().map_err(|e| e.to_string())?;
         drop(conn);
@@ -2695,7 +3098,9 @@ impl DesktopDb {
 
         // Also propagate credit back to matched Attendance Dashboard subject so both views stay locked
         let dashboard_credits = load_dashboard_credit_rows(&tx);
-        if let Some(matched) = find_matching_dashboard_subject(&dashboard_credits, semester, code, name) {
+        if let Some(matched) =
+            find_matching_dashboard_subject(&dashboard_credits, semester, code, name)
+        {
             let _ = tx.execute(
                 "UPDATE subjects SET credits = ?1, updated_at = ?2 WHERE id = ?3",
                 params![clamped, ts, matched.id],
@@ -2754,17 +3159,33 @@ impl DesktopDb {
                 let subs_str: String = r.get(7)?;
                 let info_str: String = r.get(8)?;
                 let upd: String = r.get(9)?;
-                Ok((sem, enroll, label, sgpa, credits, tmarks, mmarks, subs_str, info_str, upd))
+                Ok((
+                    sem, enroll, label, sgpa, credits, tmarks, mmarks, subs_str, info_str, upd,
+                ))
             })
             .map_err(|e| e.to_string())?;
 
         for row in rows {
-            let (sem, enroll, label, stored_sgpa, _stored_credits, _tmarks, _mmarks, subs_str, info_str, upd) =
-                row.map_err(|e| e.to_string())?;
+            let (
+                sem,
+                enroll,
+                label,
+                stored_sgpa,
+                _stored_credits,
+                _tmarks,
+                _mmarks,
+                subs_str,
+                info_str,
+                upd,
+            ) = row.map_err(|e| e.to_string())?;
             if !enroll.is_empty() {
                 enrollment = enroll;
             }
-            if last_updated.as_deref().map(|p| upd.as_str() > p).unwrap_or(true) {
+            if last_updated
+                .as_deref()
+                .map(|p| upd.as_str() > p)
+                .unwrap_or(true)
+            {
                 last_updated = Some(upd.clone());
             }
             if let Ok(Value::Object(info_obj)) = serde_json::from_str::<Value>(&info_str) {
@@ -2787,7 +3208,10 @@ impl DesktopDb {
                 total_subjects += 1;
                 let code = val_to_string(s.get("code"));
                 let name = val_to_string(s.get("name"));
-                let pending = s.get("is_pending").and_then(|v| v.as_bool()).unwrap_or(false);
+                let pending = s
+                    .get("is_pending")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
                 let prev_source = val_to_string(s.get("credit_source"));
                 let stored_c = if prev_source == "portal" || prev_source == "manual" {
                     let v = val_to_i64(s.get("credits"), -1);
@@ -2797,8 +3221,14 @@ impl DesktopDb {
                 };
 
                 // Dynamically resolve credits via 4-tier matcher (Manual Override -> Dashboard Subject Code/Name -> Portal -> Official GGSIPU Scheme)
-                let (live_credits, credit_source, matched_subject_id) =
-                    resolve_subject_credits(&dashboard_credits, sem, &code, &name, stored_c, &prev_source);
+                let (live_credits, credit_source, matched_subject_id) = resolve_subject_credits(
+                    &dashboard_credits,
+                    sem,
+                    &code,
+                    &name,
+                    stored_c,
+                    &prev_source,
+                );
                 if credit_source == "dashboard" || credit_source == "manual" {
                     credits_synced_count += 1;
                 }
@@ -2818,7 +3248,11 @@ impl DesktopDb {
                     let g = val_to_string(s.get("grade"));
                     if g.is_empty() { "-".to_string() } else { g }
                 };
-                let gp = if pending { 0 } else { grade_points(&live_grade) };
+                let gp = if pending {
+                    0
+                } else {
+                    grade_points(&live_grade)
+                };
 
                 if !pending {
                     if !live_grade.is_empty() && live_grade != "-" {
@@ -2844,9 +3278,26 @@ impl DesktopDb {
                         obj.remove("matched_subject_id");
                     }
                     obj.insert("grade".to_string(), json!(live_grade));
-                    obj.insert("grade_point".to_string(), if pending { Value::Null } else { json!(gp) });
-                    obj.insert("credit_points".to_string(), if pending { Value::Null } else { json!(live_credits * (gp as i64)) });
-                    obj.insert("percentage".to_string(), if pending { Value::Null } else { json!((pct_100 * 100.0).round() / 100.0) });
+                    obj.insert(
+                        "grade_point".to_string(),
+                        if pending { Value::Null } else { json!(gp) },
+                    );
+                    obj.insert(
+                        "credit_points".to_string(),
+                        if pending {
+                            Value::Null
+                        } else {
+                            json!(live_credits * (gp as i64))
+                        },
+                    );
+                    obj.insert(
+                        "percentage".to_string(),
+                        if pending {
+                            Value::Null
+                        } else {
+                            json!((pct_100 * 100.0).round() / 100.0)
+                        },
+                    );
                 }
                 live_subs.push(s);
             }
@@ -2959,7 +3410,7 @@ impl DesktopDb {
         let mut stmt = conn
             .prepare(
                 r#"
-                SELECT id, title, content, is_todo, todos_json, is_pinned, is_archived, color, category, created_at, updated_at
+                SELECT id, title, content, is_todo, todos_json, is_pinned, is_archived, color, category, created_at, updated_at, archive_updated_at
                 FROM notes
                 ORDER BY is_pinned DESC, updated_at DESC
                 "#,
@@ -2980,11 +3431,13 @@ impl DesktopDb {
                     "color": r.get::<_, String>(7)?,
                     "category": r.get::<_, String>(8)?,
                     "created_at": r.get::<_, String>(9)?,
-                    "updated_at": r.get::<_, String>(10)?
+                    "updated_at": r.get::<_, String>(10)?,
+                    "archive_updated_at": r.get::<_, String>(11)?
                 }))
             })
             .map_err(|e| e.to_string())?;
-        rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())
     }
 
     pub fn save_note(&self, note: &Value) -> Result<Value, String> {
@@ -2999,11 +3452,11 @@ impl DesktopDb {
         let ts = now_iso();
 
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
-        let existing: Option<(String, String, i64, String, i64, i64, String, String, String)> = conn
+        let existing: Option<(String, String, i64, String, i64, i64, String, String, String, String)> = conn
             .query_row(
-                "SELECT title, content, is_todo, todos_json, is_pinned, is_archived, color, category, created_at FROM notes WHERE id = ?1",
+                "SELECT title, content, is_todo, todos_json, is_pinned, is_archived, color, category, created_at, archive_updated_at FROM notes WHERE id = ?1",
                 params![id],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?, r.get(9)?)),
             )
             .optional()
             .map_err(|e| e.to_string())?;
@@ -3041,12 +3494,45 @@ impl DesktopDb {
             .map(|b| if b { 1 } else { 0 })
             .or_else(|| existing.as_ref().map(|e| e.4))
             .unwrap_or(0);
-        let is_archived = note
+        let requested_is_archived = note
             .get("is_archived")
             .and_then(|v| v.as_bool())
             .map(|b| if b { 1 } else { 0 })
             .or_else(|| existing.as_ref().map(|e| e.5))
             .unwrap_or(0);
+        let incoming_archive_updated_at = note
+            .get("archive_updated_at")
+            .and_then(Value::as_str)
+            .filter(|value| !value.trim().is_empty())
+            .map(str::to_owned);
+        let (is_archived, archive_updated_at) = if let Some(old) = existing.as_ref() {
+            match incoming_archive_updated_at {
+                Some(incoming) => {
+                    let order = semester_core::sync::compare_timestamps(&incoming, &old.9);
+                    if order == std::cmp::Ordering::Less
+                        || (order == std::cmp::Ordering::Equal && requested_is_archived < old.5)
+                    {
+                        (old.5, old.9.clone())
+                    } else {
+                        (requested_is_archived, incoming)
+                    }
+                }
+                None if requested_is_archived != old.5 => (requested_is_archived, ts.clone()),
+                None => (
+                    old.5,
+                    if old.9.is_empty() {
+                        ts.clone()
+                    } else {
+                        old.9.clone()
+                    },
+                ),
+            }
+        } else {
+            (
+                requested_is_archived,
+                incoming_archive_updated_at.unwrap_or_else(|| ts.clone()),
+            )
+        };
         let color = note
             .get("color")
             .map(|v| val_to_string(Some(v)))
@@ -3057,20 +3543,17 @@ impl DesktopDb {
             .map(|v| val_to_string(Some(v)))
             .or_else(|| existing.as_ref().map(|e| e.7.clone()))
             .unwrap_or_default();
-        let created_at = existing
-            .as_ref()
-            .map(|e| e.8.clone())
-            .unwrap_or_else(|| {
-                let g = val_to_string(note.get("created_at"));
-                if g.is_empty() { ts.clone() } else { g }
-            });
+        let created_at = existing.as_ref().map(|e| e.8.clone()).unwrap_or_else(|| {
+            let g = val_to_string(note.get("created_at"));
+            if g.is_empty() { ts.clone() } else { g }
+        });
 
         conn.execute(
             r#"
-            INSERT OR REPLACE INTO notes (id, title, content, is_todo, todos_json, is_pinned, is_archived, color, category, created_at, updated_at)
-            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+            INSERT OR REPLACE INTO notes (id, title, content, is_todo, todos_json, is_pinned, is_archived, color, category, created_at, updated_at, archive_updated_at)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
             "#,
-            params![id, title, content, is_todo, todos_json, is_pinned, is_archived, color, category, created_at, ts],
+            params![id, title, content, is_todo, todos_json, is_pinned, is_archived, color, category, created_at, ts, archive_updated_at],
         )
         .map_err(|e| e.to_string())?;
 
@@ -3086,6 +3569,7 @@ impl DesktopDb {
             "category": category,
             "created_at": created_at,
             "updated_at": ts
+            ,"archive_updated_at": archive_updated_at
         }))
     }
 
@@ -3121,7 +3605,9 @@ impl DesktopDb {
                 }))
             })
             .map_err(|e| e.to_string())?;
-        let mut items: Vec<Value> = rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
+        let mut items: Vec<Value> = rows
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())?;
         let has_more = (items.len() as i64) > limit;
         if has_more {
             items.truncate(limit as usize);
@@ -3192,7 +3678,10 @@ impl DesktopDb {
             let has_slots = tt
                 .get("schedule")
                 .and_then(|s| s.as_object())
-                .map(|m| m.values().any(|arr| arr.as_array().map(|a| !a.is_empty()).unwrap_or(false)))
+                .map(|m| {
+                    m.values()
+                        .any(|arr| arr.as_array().map(|a| !a.is_empty()).unwrap_or(false))
+                })
                 .unwrap_or(false);
             if has_slots || sem == val_to_i64(profile.get("current_semester"), 1) {
                 timetables.push(tt);
@@ -3229,7 +3718,13 @@ impl DesktopDb {
                 prof.remove("updated_at");
                 prof.remove("created_at");
             }
-            for arr_key in ["semester_results", "notes", "subjects", "manual_courses", "attendance_logs"] {
+            for arr_key in [
+                "semester_results",
+                "notes",
+                "subjects",
+                "manual_courses",
+                "attendance_logs",
+            ] {
                 if let Some(arr) = obj.get_mut(arr_key).and_then(|v| v.as_array_mut()) {
                     for item in arr {
                         if let Some(m) = item.as_object_mut() {
@@ -3266,7 +3761,10 @@ impl DesktopDb {
         let hash = format!("{:x}", hasher.finalize());
 
         if let Some(obj) = data.as_object_mut() {
-            obj.insert("device_id".to_string(), json!(self.get_meta("device_id")?.unwrap_or_default()));
+            obj.insert(
+                "device_id".to_string(),
+                json!(self.get_meta("device_id")?.unwrap_or_default()),
+            );
             obj.insert("content_hash".to_string(), json!(hash));
             obj.insert("exported_at".to_string(), json!(now_iso()));
             obj.insert("version".to_string(), json!("2.0"));
@@ -3298,7 +3796,9 @@ impl DesktopDb {
         }
 
         // 1. Validate structure & sanity bounds BEFORE taking a snapshot or touching any tables
-        let serialized_len = serde_json::to_string(raw_json).map(|s| s.len()).unwrap_or(0);
+        let serialized_len = serde_json::to_string(raw_json)
+            .map(|s| s.len())
+            .unwrap_or(0);
         if serialized_len > 25 * 1024 * 1024 {
             return Err("Backup file exceeds the 25 MB maximum safe import size.".to_string());
         }
@@ -3317,9 +3817,16 @@ impl DesktopDb {
             "notes",
         ];
         if !recognized_keys.iter().any(|k| obj.contains_key(*k)) {
-            return Err("Invalid backup file: missing recognizable Semester data sections.".to_string());
+            return Err(
+                "Invalid backup file: missing recognizable Semester data sections.".to_string(),
+            );
         }
-        let arr_len = |k: &str| obj.get(k).and_then(|v| v.as_array()).map(|a| a.len()).unwrap_or(0);
+        let arr_len = |k: &str| {
+            obj.get(k)
+                .and_then(|v| v.as_array())
+                .map(|a| a.len())
+                .unwrap_or(0)
+        };
         if arr_len("subjects") > 500
             || arr_len("attendance_logs") > 50_000
             || arr_len("notes") > 5_000
@@ -3334,7 +3841,7 @@ impl DesktopDb {
 
         // 2. Protect existing state with a real SQLite file snapshot first (for manual imports/restores)
         if create_safety_file {
-            let _ = self.create_safety_snapshot("pre_import");
+            self.create_safety_snapshot("pre_import")?;
         }
 
         let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
@@ -3357,10 +3864,12 @@ impl DesktopDb {
         )
         .map_err(|e| e.to_string())?;
         if has_results_section {
-            tx.execute("DELETE FROM semester_results", []).map_err(|e| e.to_string())?;
+            tx.execute("DELETE FROM semester_results", [])
+                .map_err(|e| e.to_string())?;
         }
         if has_notes_section {
-            tx.execute("DELETE FROM notes", []).map_err(|e| e.to_string())?;
+            tx.execute("DELETE FROM notes", [])
+                .map_err(|e| e.to_string())?;
         }
 
         let ts = now_iso();
@@ -3368,12 +3877,20 @@ impl DesktopDb {
         // Collect safe UI preferences from v2 `preferences`, `user_profile.preferences`,
         // or legacy `user_preferences[0].preferences` (stripping legacy auth_sessions/tokens/skills_filter).
         let mut clean_prefs = serde_json::Map::new();
-        if let Some(up_arr) = data.get("user_preferences").or_else(|| data.get("user_preference")).and_then(|v| v.as_array()) {
+        if let Some(up_arr) = data
+            .get("user_preferences")
+            .or_else(|| data.get("user_preference"))
+            .and_then(|v| v.as_array())
+        {
             if let Some(first_pref) = up_arr.first() {
                 let inner = first_pref.get("preferences").unwrap_or(first_pref);
                 clean_prefs.extend(sanitize_ui_preferences(inner));
             }
-        } else if let Some(up_obj) = data.get("user_preferences").or_else(|| data.get("user_preference")).filter(|v| v.is_object()) {
+        } else if let Some(up_obj) = data
+            .get("user_preferences")
+            .or_else(|| data.get("user_preference"))
+            .filter(|v| v.is_object())
+        {
             let inner = up_obj.get("preferences").unwrap_or(up_obj);
             clean_prefs.extend(sanitize_ui_preferences(inner));
         }
@@ -3400,19 +3917,30 @@ impl DesktopDb {
             let batch = val_to_string(prof.get("batch"));
             let enroll = val_to_string(prof.get("enrollment_number"));
             let adm = val_to_string(prof.get("admission_year"));
-            let sem = val_to_i64(prof.get("current_semester").or_else(|| prof.get("semester")), 1).clamp(1, 8);
+            let sem = val_to_i64(
+                prof.get("current_semester")
+                    .or_else(|| prof.get("semester")),
+                1,
+            )
+            .clamp(1, 8);
             let att_t = val_to_i64(
                 prof.get("attendance_threshold")
                     .or_else(|| prof.get("target_attendance"))
                     .or_else(|| clean_prefs.get("attendance_threshold"))
-                    .or_else(|| data.get("preferences").and_then(|p| p.get("attendance_threshold"))),
+                    .or_else(|| {
+                        data.get("preferences")
+                            .and_then(|p| p.get("attendance_threshold"))
+                    }),
                 75,
             )
             .clamp(1, 100);
             let warn_t = val_to_i64(
                 prof.get("warning_threshold")
                     .or_else(|| clean_prefs.get("warning_threshold"))
-                    .or_else(|| data.get("preferences").and_then(|p| p.get("warning_threshold"))),
+                    .or_else(|| {
+                        data.get("preferences")
+                            .and_then(|p| p.get("warning_threshold"))
+                    }),
                 76,
             )
             .clamp(1, 100);
@@ -3422,7 +3950,8 @@ impl DesktopDb {
                 if g.is_empty() { ts.clone() } else { g }
             };
 
-            let prefs_str = serde_json::to_string(&Value::Object(clean_prefs.clone())).unwrap_or_else(|_| "{}".to_string());
+            let prefs_str = serde_json::to_string(&Value::Object(clean_prefs.clone()))
+                .unwrap_or_else(|_| "{}".to_string());
 
             tx.execute(
                 r#"
@@ -3438,11 +3967,28 @@ impl DesktopDb {
                     updated_at = ?15
                 WHERE id = 1
                 "#,
-                params![name, email, picture, branch, course, college, batch, enroll, adm, sem, att_t, warn_t, prefs_str, created_at, prof_updated],
+                params![
+                    name,
+                    email,
+                    picture,
+                    branch,
+                    course,
+                    college,
+                    batch,
+                    enroll,
+                    adm,
+                    sem,
+                    att_t,
+                    warn_t,
+                    prefs_str,
+                    created_at,
+                    prof_updated
+                ],
             )
             .map_err(|e| e.to_string())?;
         } else if !clean_prefs.is_empty() {
-            let prefs_str = serde_json::to_string(&Value::Object(clean_prefs)).unwrap_or_else(|_| "{}".to_string());
+            let prefs_str = serde_json::to_string(&Value::Object(clean_prefs))
+                .unwrap_or_else(|_| "{}".to_string());
             tx.execute(
                 "UPDATE user_profile SET preferences_json = ?1, updated_at = ?2 WHERE id = 1",
                 params![prefs_str, ts],
@@ -3457,7 +4003,11 @@ impl DesktopDb {
         if let Some(subs) = data.get("subjects").and_then(|v| v.as_array()) {
             for s in subs {
                 let old_id = val_to_string(s.get("id").or_else(|| s.get("_id")));
-                let new_id = if old_id.is_empty() { Uuid::new_v4().to_string() } else { old_id.clone() };
+                let new_id = if old_id.is_empty() {
+                    Uuid::new_v4().to_string()
+                } else {
+                    old_id.clone()
+                };
                 if !old_id.is_empty() {
                     id_map.insert(old_id, new_id.clone());
                 }
@@ -3476,13 +4026,18 @@ impl DesktopDb {
                     .unwrap_or_else(|| json!(["Theory"]));
                 let stype = {
                     let t = val_to_string(s.get("type").or_else(|| s.get("subject_type")));
-                    if t.is_empty() { "theory".to_string() } else { t }
+                    if t.is_empty() {
+                        "theory".to_string()
+                    } else {
+                        t
+                    }
                 };
                 let credits = val_to_i64(s.get("credits"), 3);
                 let attended = val_to_i64(s.get("attended"), 0).max(0);
                 let total = val_to_i64(s.get("total"), 0).max(attended);
                 let med = val_to_i64(s.get("medical_leave_count"), 0).max(0);
-                let target = val_to_i64(s.get("target").or_else(|| s.get("target_attendance")), 75).clamp(1, 100);
+                let target = val_to_i64(s.get("target").or_else(|| s.get("target_attendance")), 75)
+                    .clamp(1, 100);
                 let syllabus = val_to_string(s.get("syllabus"));
                 let practicals = normalize_tracker_json(s.get("practicals"), 10);
                 let assignments = normalize_tracker_json(s.get("assignments"), 4);
@@ -3541,23 +4096,33 @@ impl DesktopDb {
                 let sid = id_map.get(&raw_sid).cloned().unwrap_or(raw_sid);
                 // Skip orphaned logs whose subject doesn't exist
                 let sub_exists: Option<(String, i64)> = tx
-                    .query_row("SELECT name, semester FROM subjects WHERE id = ?1", params![sid], |r| {
-                        Ok((r.get(0)?, r.get(1)?))
-                    })
+                    .query_row(
+                        "SELECT name, semester FROM subjects WHERE id = ?1",
+                        params![sid],
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )
                     .optional()
                     .map_err(|e| e.to_string())?;
                 let Some((sub_name, sub_sem)) = sub_exists else {
                     continue;
                 };
                 let date_full = val_to_string(l.get("date"));
-                let date = if date_full.len() >= 10 { &date_full[..10] } else { &date_full };
+                let date = if date_full.len() >= 10 {
+                    &date_full[..10]
+                } else {
+                    &date_full
+                };
                 if date.is_empty() {
                     continue;
                 }
                 let status = normalize_status(&val_to_string(l.get("status")));
                 let ltype = {
                     let t = val_to_string(l.get("type").or_else(|| l.get("log_type")));
-                    if t.is_empty() { "Lecture".to_string() } else { t }
+                    if t.is_empty() {
+                        "Lecture".to_string()
+                    } else {
+                        t
+                    }
                 };
                 let dedupe_key = format!("{}|{}|{}", sid, date, ltype.to_lowercase());
                 if !seen_logs.insert(dedupe_key) {
@@ -3570,7 +4135,11 @@ impl DesktopDb {
                 entry.2 += dm;
                 let lid = {
                     let g = val_to_string(l.get("id").or_else(|| l.get("_id")));
-                    if g.is_empty() { Uuid::new_v4().to_string() } else { g }
+                    if g.is_empty() {
+                        Uuid::new_v4().to_string()
+                    } else {
+                        g
+                    }
                 };
                 let notes = val_to_string(l.get("notes"));
                 let sem = val_to_i64(l.get("semester"), sub_sem);
@@ -3606,13 +4175,24 @@ impl DesktopDb {
         // 4. Timetables (handles both `timetable` and `timetables`, skips empty period shells, backfills names)
         let mut slot_count = 0usize;
         let mut seen_slots: HashSet<String> = HashSet::new();
-        if let Some(tts) = data.get("timetable").or_else(|| data.get("timetables")).and_then(|v| v.as_array()) {
+        if let Some(tts) = data
+            .get("timetable")
+            .or_else(|| data.get("timetables"))
+            .and_then(|v| v.as_array())
+        {
             for t in tts {
                 let sem = val_to_i64(t.get("semester"), 1).clamp(1, 8);
-                if let Some(periods) = t.get("periods").and_then(|v| v.as_array()).filter(|a| !a.is_empty()) {
-                    let p_str = serde_json::to_string(periods).unwrap_or_else(|_| default_periods_json());
+                if let Some(periods) = t
+                    .get("periods")
+                    .and_then(|v| v.as_array())
+                    .filter(|a| !a.is_empty())
+                {
+                    let p_str =
+                        serde_json::to_string(periods).unwrap_or_else(|_| default_periods_json());
                     let p_upd = {
-                        let g = val_to_string(t.get("periods_updated_at").or_else(|| t.get("updated_at")));
+                        let g = val_to_string(
+                            t.get("periods_updated_at").or_else(|| t.get("updated_at")),
+                        );
                         if g.is_empty() { ts.clone() } else { g }
                     };
                     tx.execute(
@@ -3623,15 +4203,26 @@ impl DesktopDb {
                 }
                 if let Some(sched) = t.get("schedule").and_then(|v| v.as_object()) {
                     for (day, slots_val) in sched {
-                        let Some(slots) = slots_val.as_array() else { continue };
+                        let Some(slots) = slots_val.as_array() else {
+                            continue;
+                        };
                         for slot in slots {
-                            let sid_raw = val_to_string(slot.get("subject_id").or_else(|| slot.get("subjectId")));
+                            let sid_raw = val_to_string(
+                                slot.get("subject_id").or_else(|| slot.get("subjectId")),
+                            );
                             let sid = id_map.get(&sid_raw).cloned().unwrap_or(sid_raw);
-                            let start = val_to_string(slot.get("start_time").or_else(|| slot.get("startTime")));
-                            let end = val_to_string(slot.get("end_time").or_else(|| slot.get("endTime")));
+                            let start = val_to_string(
+                                slot.get("start_time").or_else(|| slot.get("startTime")),
+                            );
+                            let end =
+                                val_to_string(slot.get("end_time").or_else(|| slot.get("endTime")));
                             let stype = {
                                 let st = val_to_string(slot.get("type")).to_lowercase();
-                                if st.is_empty() { "class".to_string() } else { st }
+                                if st.is_empty() {
+                                    "class".to_string()
+                                } else {
+                                    st
+                                }
                             };
                             let mut sname = val_to_string(slot.get("subject_name"));
                             let mut room = val_to_string(slot.get("classroom"));
@@ -3652,7 +4243,11 @@ impl DesktopDb {
                             }
                             let id = {
                                 let g = val_to_string(slot.get("id").or_else(|| slot.get("_id")));
-                                if g.is_empty() { Uuid::new_v4().to_string() } else { g }
+                                if g.is_empty() {
+                                    Uuid::new_v4().to_string()
+                                } else {
+                                    g
+                                }
                             };
                             let slot_upd = {
                                 let g = val_to_string(slot.get("updated_at"));
@@ -3679,17 +4274,33 @@ impl DesktopDb {
             for c in courses {
                 let id = {
                     let g = val_to_string(c.get("id").or_else(|| c.get("_id")));
-                    if g.is_empty() { Uuid::new_v4().to_string() } else { g }
+                    if g.is_empty() {
+                        Uuid::new_v4().to_string()
+                    } else {
+                        g
+                    }
                 };
                 let title = val_to_string(c.get("title").or_else(|| c.get("name")));
-                if title.trim().is_empty() { continue; }
+                if title.trim().is_empty() {
+                    continue;
+                }
                 let platform = val_to_string(c.get("platform").or_else(|| c.get("provider")));
                 let url = val_to_string(c.get("url"));
-                let progress = val_to_i64(c.get("progress").or_else(|| c.get("percentage")), 0).clamp(0, 100);
+                let progress =
+                    val_to_i64(c.get("progress").or_else(|| c.get("percentage")), 0).clamp(0, 100);
                 let extra = c.get("extra");
-                let enrolled = val_to_string(c.get("enrolledDate").or_else(|| extra.and_then(|e| e.get("enrolledDate"))));
-                let target = val_to_string(c.get("targetCompletionDate").or_else(|| extra.and_then(|e| e.get("targetCompletionDate"))));
-                let instructor = val_to_string(c.get("instructor").or_else(|| extra.and_then(|e| e.get("instructor"))));
+                let enrolled = val_to_string(
+                    c.get("enrolledDate")
+                        .or_else(|| extra.and_then(|e| e.get("enrolledDate"))),
+                );
+                let target = val_to_string(
+                    c.get("targetCompletionDate")
+                        .or_else(|| extra.and_then(|e| e.get("targetCompletionDate"))),
+                );
+                let instructor = val_to_string(
+                    c.get("instructor")
+                        .or_else(|| extra.and_then(|e| e.get("instructor"))),
+                );
                 let notes = val_to_string(c.get("notes"));
                 let course_upd = {
                     let g = val_to_string(c.get("updated_at"));
@@ -3714,14 +4325,42 @@ impl DesktopDb {
             for n in notes {
                 let id = {
                     let g = val_to_string(n.get("id").or_else(|| n.get("_id")));
-                    if g.is_empty() { Uuid::new_v4().to_string() } else { g }
+                    if g.is_empty() {
+                        Uuid::new_v4().to_string()
+                    } else {
+                        g
+                    }
                 };
                 let title = val_to_string(n.get("title"));
                 let content = val_to_string(n.get("content"));
-                let is_todo = if n.get("is_todo").and_then(|v| v.as_bool()).unwrap_or(false) { 1 } else { 0 };
-                let todos = n.get("todos").filter(|v| v.is_array()).cloned().unwrap_or_else(|| json!([]));
-                let is_pinned = if n.get("is_pinned").and_then(|v| v.as_bool()).unwrap_or(false) { 1 } else { 0 };
-                let is_archived = if n.get("is_archived").and_then(|v| v.as_bool()).unwrap_or(false) { 1 } else { 0 };
+                let is_todo = if n.get("is_todo").and_then(|v| v.as_bool()).unwrap_or(false) {
+                    1
+                } else {
+                    0
+                };
+                let todos = n
+                    .get("todos")
+                    .filter(|v| v.is_array())
+                    .cloned()
+                    .unwrap_or_else(|| json!([]));
+                let is_pinned = if n
+                    .get("is_pinned")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false)
+                {
+                    1
+                } else {
+                    0
+                };
+                let is_archived = if n
+                    .get("is_archived")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false)
+                {
+                    1
+                } else {
+                    0
+                };
                 let color = val_to_string(n.get("color"));
                 let category = val_to_string(n.get("category"));
                 let created = {
@@ -3732,12 +4371,16 @@ impl DesktopDb {
                     let g = val_to_string(n.get("updated_at"));
                     if g.is_empty() { ts.clone() } else { g }
                 };
+                let archive_updated = {
+                    let g = val_to_string(n.get("archive_updated_at"));
+                    if g.is_empty() { updated.clone() } else { g }
+                };
                 tx.execute(
                     r#"
-                    INSERT OR REPLACE INTO notes (id, title, content, is_todo, todos_json, is_pinned, is_archived, color, category, created_at, updated_at)
-                    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+                    INSERT OR REPLACE INTO notes (id, title, content, is_todo, todos_json, is_pinned, is_archived, color, category, created_at, updated_at, archive_updated_at)
+                    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
                     "#,
-                    params![id, title, content, is_todo, serde_json::to_string(&todos).unwrap_or_else(|_| "[]".to_string()), is_pinned, is_archived, color, category, created, updated],
+                    params![id, title, content, is_todo, serde_json::to_string(&todos).unwrap_or_else(|_| "[]".to_string()), is_pinned, is_archived, color, category, created, updated, archive_updated],
                 )
                 .map_err(|e| e.to_string())?;
                 note_count += 1;
@@ -3747,10 +4390,15 @@ impl DesktopDb {
         // 7. Semester Results
         let mut res_count = 0usize;
         if let Some(sems) = data.get("semester_results").and_then(|v| v.as_array()) {
-            let meta_info = data.get("results_meta").cloned().unwrap_or_else(|| json!({}));
+            let meta_info = data
+                .get("results_meta")
+                .cloned()
+                .unwrap_or_else(|| json!({}));
             for sr in sems {
                 let sem = val_to_i64(sr.get("semester").or_else(|| sr.get("semester_num")), 0);
-                if sem <= 0 { continue; }
+                if sem <= 0 {
+                    continue;
+                }
                 let enroll = {
                     let e = val_to_string(sr.get("enrollment_number"));
                     if !e.is_empty() {
@@ -3760,7 +4408,11 @@ impl DesktopDb {
                         if !pe.is_empty() {
                             pe
                         } else {
-                            val_to_string(meta_info.get("roll_no").or_else(|| meta_info.get("enrollment_number")))
+                            val_to_string(
+                                meta_info
+                                    .get("roll_no")
+                                    .or_else(|| meta_info.get("enrollment_number")),
+                            )
                         }
                     }
                 };
@@ -3770,7 +4422,10 @@ impl DesktopDb {
                 let tmarks = val_to_string(sr.get("total_marks"));
                 let mmarks = val_to_string(sr.get("max_marks"));
                 let subs = sr.get("subjects").cloned().unwrap_or_else(|| json!([]));
-                let info = sr.get("student_info").cloned().unwrap_or_else(|| meta_info.clone());
+                let info = sr
+                    .get("student_info")
+                    .cloned()
+                    .unwrap_or_else(|| meta_info.clone());
                 let sr_upd = {
                     let g = val_to_string(sr.get("updated_at"));
                     if g.is_empty() { ts.clone() } else { g }
@@ -3785,7 +4440,11 @@ impl DesktopDb {
                     params![
                         sem,
                         enroll,
-                        if label.is_empty() { format!("Semester {}", sem) } else { label },
+                        if label.is_empty() {
+                            format!("Semester {}", sem)
+                        } else {
+                            label
+                        },
                         sgpa,
                         credits,
                         tmarks,
@@ -3829,7 +4488,11 @@ impl DesktopDb {
                 }
                 let id = {
                     let g = val_to_string(sl.get("id").or_else(|| sl.get("_id")));
-                    if g.is_empty() { Uuid::new_v4().to_string() } else { g }
+                    if g.is_empty() {
+                        Uuid::new_v4().to_string()
+                    } else {
+                        g
+                    }
                 };
                 let desc = val_to_string(sl.get("description"));
                 let log_ts = {
@@ -3871,11 +4534,12 @@ impl DesktopDb {
     }
 
     pub fn wipe_all_data(&self) -> Result<Value, String> {
-        let _ = self.create_safety_snapshot("pre_wipe");
+        let snapshot = self.create_safety_snapshot("pre_wipe")?;
         let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
         let tx = conn
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|e| e.to_string())?;
+        Self::record_workspace_wipe_tombstones_tx(&tx).map_err(|e| e.to_string())?;
         tx.execute_batch(
             r#"
             DELETE FROM attendance_logs;
@@ -3886,20 +4550,26 @@ impl DesktopDb {
             DELETE FROM semester_results;
             DELETE FROM notes;
             DELETE FROM system_logs;
-            DELETE FROM sync_tombstones;
             "#,
         )
         .map_err(|e| e.to_string())?;
-        Self::append_log_tx(&tx, "Workspace Wiped", "Cleared all local academic records (safety snapshot preserved)");
+        Self::append_log_tx(
+            &tx,
+            "Workspace Wiped",
+            "Cleared all local academic records (safety snapshot preserved)",
+        );
         tx.commit().map_err(|e| e.to_string())?;
-        Ok(json!({ "message": "All local academic data cleared" }))
+        Ok(json!({
+            "message": "All local academic data cleared",
+            "safety_snapshot": snapshot.to_string_lossy().to_string()
+        }))
     }
 
     /// Completely resets the local account & workspace (Settings -> Delete Account Permanently):
     /// Takes a final SQLite safety snapshot, clears all academic tables, purges encrypted OAuth/AI
     /// secrets from `sync_meta`, and resets `user_profile` to clean defaults.
     pub fn reset_account_completely(&self) -> Result<Value, String> {
-        let snapshot = self.create_safety_snapshot("pre_account_delete").ok();
+        let snapshot = self.create_safety_snapshot("pre_account_delete")?;
         let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
         let tx = conn
             .transaction_with_behavior(TransactionBehavior::Immediate)
@@ -3948,7 +4618,7 @@ impl DesktopDb {
         Ok(json!({
             "success": true,
             "message": "Local account, keys, and academic data completely reset",
-            "safety_snapshot": snapshot.map(|p| p.to_string_lossy().to_string())
+            "safety_snapshot": snapshot.to_string_lossy().to_string()
         }))
     }
 
@@ -3958,7 +4628,10 @@ impl DesktopDb {
         let pretty = serde_json::to_string_pretty(&payload).map_err(|e| e.to_string())?;
         std::fs::create_dir_all(target_dir)
             .map_err(|e| format!("Failed creating export directory: {}", e))?;
-        let filename = format!("semester_backup_{}.json", Utc::now().format("%Y-%m-%d_%H-%M-%S"));
+        let filename = format!(
+            "semester_backup_{}.json",
+            Utc::now().format("%Y-%m-%d_%H-%M-%S")
+        );
         let final_path = target_dir.join(&filename);
         let tmp_path = target_dir.join(format!(".{}.tmp", filename));
         std::fs::write(&tmp_path, pretty.as_bytes())
@@ -3977,7 +4650,11 @@ impl DesktopDb {
     pub fn query_local_assistant(&self, message: &str, semester: i64) -> Result<Value, String> {
         let q = message.to_lowercase();
         let dash = self.get_dashboard_data(semester)?;
-        let subjects = dash.get("subjects").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+        let subjects = dash
+            .get("subjects")
+            .and_then(|v| v.as_array())
+            .cloned()
+            .unwrap_or_default();
         let summary = dash.get("summary").cloned().unwrap_or_else(|| json!({}));
         let profile = dash.get("user").cloned().unwrap_or_else(|| json!({}));
         let target = val_to_i64(profile.get("attendance_threshold"), 75);
@@ -3989,13 +4666,21 @@ impl DesktopDb {
         let risky: Vec<&Value> = subjects
             .iter()
             .filter(|s| {
-                let st = val_to_i64(s.get("total"), 0) - val_to_i64(s.get("medical_leave_count"), 0);
+                let st =
+                    val_to_i64(s.get("total"), 0) - val_to_i64(s.get("medical_leave_count"), 0);
                 st > 0 && val_to_f64(s.get("attendance_percentage"), 0.0) < target as f64
             })
             .collect();
 
         // 1. Results / CGPA / SGPA / Grades
-        if q.contains("result") || q.contains("cgpa") || q.contains("sgpa") || q.contains("grade") || q.contains("mark") || q.contains("strongest") || q.contains("weakest") {
+        if q.contains("result")
+            || q.contains("cgpa")
+            || q.contains("sgpa")
+            || q.contains("grade")
+            || q.contains("mark")
+            || q.contains("strongest")
+            || q.contains("weakest")
+        {
             let res = self.get_results_analytics()?;
             if res.is_null() {
                 return Ok(json!({
@@ -4005,10 +4690,16 @@ impl DesktopDb {
             }
             let cgpa = val_to_string(res.get("cgpa"));
             let agg = val_to_f64(res.get("academicStrength"), 0.0);
-            let sems = res.get("semesters").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+            let sems = res
+                .get("semesters")
+                .and_then(|v| v.as_array())
+                .cloned()
+                .unwrap_or_default();
             let mut lines = vec![format!(
                 "### Academic Transcript Summary\n\n- **Overall CGPA**: **{}** / 10.0\n- **Aggregate Score**: **{:.1}%** across **{} semester(s)**",
-                cgpa, agg, sems.len()
+                cgpa,
+                agg,
+                sems.len()
             )];
             for s in &sems {
                 lines.push(format!(
@@ -4024,7 +4715,11 @@ impl DesktopDb {
             for s in &sems {
                 if let Some(arr) = s.get("subjects").and_then(|v| v.as_array()) {
                     for sub in arr {
-                        if !sub.get("is_pending").and_then(|v| v.as_bool()).unwrap_or(false) {
+                        if !sub
+                            .get("is_pending")
+                            .and_then(|v| v.as_bool())
+                            .unwrap_or(false)
+                        {
                             let pct = val_to_f64(sub.get("percentage"), -1.0);
                             if pct >= 0.0 {
                                 all_subs.push((
@@ -4053,7 +4748,12 @@ impl DesktopDb {
         }
 
         // 2. Timetable / Today / Busiest Day
-        if q.contains("today") || q.contains("schedule") || q.contains("timetable") || q.contains("busiest") || q.contains("week") {
+        if q.contains("today")
+            || q.contains("schedule")
+            || q.contains("timetable")
+            || q.contains("busiest")
+            || q.contains("week")
+        {
             let is_real_class = |s: &Value| -> bool {
                 let stype = val_to_string(s.get("type")).to_lowercase();
                 if ["break", "free", "lunch", "gap", "custom"].contains(&stype.as_str()) {
@@ -4068,7 +4768,14 @@ impl DesktopDb {
             if q.contains("busiest") || q.contains("week") {
                 let mut counts: Vec<(String, usize)> = Vec::new();
                 if let Some(m) = sched {
-                    for day in ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] {
+                    for day in [
+                        "Monday",
+                        "Tuesday",
+                        "Wednesday",
+                        "Thursday",
+                        "Friday",
+                        "Saturday",
+                    ] {
                         let c = m
                             .get(day)
                             .and_then(|v| v.as_array())
@@ -4084,7 +4791,10 @@ impl DesktopDb {
                 }
                 if let Some((top_d, top_c)) = counts.first() {
                     if *top_c > 0 {
-                        lines.push(format!("\nYour busiest day is **{}** with **{}** classes.", top_d, top_c));
+                        lines.push(format!(
+                            "\nYour busiest day is **{}** with **{}** classes.",
+                            top_d, top_c
+                        ));
                     }
                 }
                 return Ok(json!({
@@ -4118,8 +4828,18 @@ impl DesktopDb {
                 let start = val_to_string(s.get("start_time"));
                 let end = val_to_string(s.get("end_time"));
                 let room = val_to_string(s.get("classroom"));
-                let room_part = if room.trim().is_empty() { String::new() } else { format!(" · {}", room.trim()) };
-                lines.push(format!("- **{}** ({} – {}{})", name.trim(), start, end, room_part));
+                let room_part = if room.trim().is_empty() {
+                    String::new()
+                } else {
+                    format!(" · {}", room.trim())
+                };
+                lines.push(format!(
+                    "- **{}** ({} – {}{})",
+                    name.trim(),
+                    start,
+                    end,
+                    room_part
+                ));
             }
             return Ok(json!({
                 "response": lines.join("\n"),
@@ -4128,7 +4848,14 @@ impl DesktopDb {
         }
 
         // 3. Tasks, Notes & Practicals
-        if q.contains("task") || q.contains("todo") || q.contains("note") || q.contains("practical") || q.contains("assignment") || q.contains("deadline") || q.contains("course") {
+        if q.contains("task")
+            || q.contains("todo")
+            || q.contains("note")
+            || q.contains("practical")
+            || q.contains("assignment")
+            || q.contains("deadline")
+            || q.contains("course")
+        {
             let notes = self.get_notes()?;
             let mut pending_tasks = Vec::new();
             let mut regular_notes = Vec::new();
@@ -4136,7 +4863,11 @@ impl DesktopDb {
                 if n.get("is_todo").and_then(|v| v.as_bool()).unwrap_or(false) {
                     if let Some(todos) = n.get("todos").and_then(|v| v.as_array()) {
                         for t in todos {
-                            if !t.get("completed").and_then(|v| v.as_bool()).unwrap_or(false) {
+                            if !t
+                                .get("completed")
+                                .and_then(|v| v.as_bool())
+                                .unwrap_or(false)
+                            {
                                 pending_tasks.push(val_to_string(t.get("text")));
                             }
                         }
@@ -4149,22 +4880,43 @@ impl DesktopDb {
             let mut prac_subjects = 0usize;
             for s in &subjects {
                 let cats = s.get("categories").and_then(|v| v.as_array());
-                if cats.map(|a| a.iter().any(|x| x.as_str() == Some("Practical"))).unwrap_or(false) {
+                if cats
+                    .map(|a| a.iter().any(|x| x.as_str() == Some("Practical")))
+                    .unwrap_or(false)
+                {
                     prac_subjects += 1;
                     let p_tot = val_to_i64(s.get("practicals").and_then(|p| p.get("total")), 10);
-                    let p_done = val_to_i64(s.get("practicals").and_then(|p| p.get("completed")), 0);
+                    let p_done =
+                        val_to_i64(s.get("practicals").and_then(|p| p.get("completed")), 0);
                     prac_remaining += (p_tot - p_done).max(0);
                 }
             }
             let courses = self.get_manual_courses()?;
             let mut lines = vec!["### Workspace Workload Overview\n".to_string()];
-            lines.push(format!("- **Pending Tasks**: **{}** open item(s)", pending_tasks.len()));
+            lines.push(format!(
+                "- **Pending Tasks**: **{}** open item(s)",
+                pending_tasks.len()
+            ));
             for t in pending_tasks.iter().take(5) {
                 lines.push(format!("  - {}", t));
             }
-            lines.push(format!("- **Practicals**: **{}** remaining across **{}** lab subject(s)", prac_remaining, prac_subjects));
-            lines.push(format!("- **Study Notes**: **{}** saved note(s){}", regular_notes.len(), if regular_notes.is_empty() { String::new() } else { format!(" (latest: **{}**)", regular_notes[0]) }));
-            lines.push(format!("- **Tracked Courses**: **{}** active/completed", courses.len()));
+            lines.push(format!(
+                "- **Practicals**: **{}** remaining across **{}** lab subject(s)",
+                prac_remaining, prac_subjects
+            ));
+            lines.push(format!(
+                "- **Study Notes**: **{}** saved note(s){}",
+                regular_notes.len(),
+                if regular_notes.is_empty() {
+                    String::new()
+                } else {
+                    format!(" (latest: **{}**)", regular_notes[0])
+                }
+            ));
+            lines.push(format!(
+                "- **Tracked Courses**: **{}** active/completed",
+                courses.len()
+            ));
 
             return Ok(json!({
                 "response": lines.join("\n"),
@@ -4173,7 +4925,13 @@ impl DesktopDb {
         }
 
         // 4. At-risk / Recovery plan
-        if q.contains("risk") || q.contains("low") || q.contains("below") || q.contains("recover") || q.contains("danger") || q.contains("need") {
+        if q.contains("risk")
+            || q.contains("low")
+            || q.contains("below")
+            || q.contains("recover")
+            || q.contains("danger")
+            || q.contains("need")
+        {
             if subjects.is_empty() {
                 return Ok(json!({
                     "response": format!("No subjects are added for **Semester {}** yet. Add your courses on the Dashboard or import your backup JSON in Settings.", semester),
@@ -4188,8 +4946,12 @@ impl DesktopDb {
             }
             let mut lines = vec![format!("### Recovery Plan (Target: {}%)\n", target)];
             for s in &risky {
-                let s_att = (val_to_i64(s.get("attended"), 0) - val_to_i64(s.get("medical_leave_count"), 0)).max(0);
-                let s_tot = (val_to_i64(s.get("total"), 0) - val_to_i64(s.get("medical_leave_count"), 0)).max(0);
+                let s_att = (val_to_i64(s.get("attended"), 0)
+                    - val_to_i64(s.get("medical_leave_count"), 0))
+                .max(0);
+                let s_tot = (val_to_i64(s.get("total"), 0)
+                    - val_to_i64(s.get("medical_leave_count"), 0))
+                .max(0);
                 let pct = val_to_f64(s.get("attendance_percentage"), 0.0);
                 let needed = if target >= 100 {
                     s_tot - s_att
@@ -4200,7 +4962,11 @@ impl DesktopDb {
                 };
                 lines.push(format!(
                     "- **{}**: **{:.1}%** ({}/{}) — attend next **{}** consecutive class(es)",
-                    val_to_string(s.get("name")), pct, s_att, s_tot, needed
+                    val_to_string(s.get("name")),
+                    pct,
+                    s_att,
+                    s_tot,
+                    needed
                 ));
             }
             return Ok(json!({
@@ -4219,12 +4985,23 @@ impl DesktopDb {
 
         let mut lines = vec![format!(
             "### Semester {} Attendance Report\n\n- **Overall Attendance**: **{:.1}%** ({}/{} classes)\n- **Target Goal**: **{}%**\n- **Safe Bunks Buffer**: **+{}** class(es)\n- **Subjects Below Target**: **{}** / {}\n",
-            semester, overall, attended, total, target, safe_bunks, risky.len(), subjects.len()
+            semester,
+            overall,
+            attended,
+            total,
+            target,
+            safe_bunks,
+            risky.len(),
+            subjects.len()
         )];
 
         for s in subjects.iter().take(8) {
-            let s_att = (val_to_i64(s.get("attended"), 0) - val_to_i64(s.get("medical_leave_count"), 0)).max(0);
-            let s_tot = (val_to_i64(s.get("total"), 0) - val_to_i64(s.get("medical_leave_count"), 0)).max(0);
+            let s_att = (val_to_i64(s.get("attended"), 0)
+                - val_to_i64(s.get("medical_leave_count"), 0))
+            .max(0);
+            let s_tot = (val_to_i64(s.get("total"), 0)
+                - val_to_i64(s.get("medical_leave_count"), 0))
+            .max(0);
             let pct = val_to_f64(s.get("attendance_percentage"), 0.0);
             let margin_str = if s_tot == 0 {
                 "No logs".to_string()
@@ -4238,7 +5015,11 @@ impl DesktopDb {
             };
             lines.push(format!(
                 "- **{}**: **{:.1}%** ({}/{}) — {}",
-                val_to_string(s.get("name")), pct, s_att, s_tot, margin_str
+                val_to_string(s.get("name")),
+                pct,
+                s_att,
+                s_tot,
+                margin_str
             ));
         }
 
@@ -4286,7 +5067,9 @@ mod tests {
         assert_eq!(prof["name"], "Kuber Bassi");
         assert_eq!(prof["attendance_threshold"], 80);
 
-        let prefs = db.update_preferences(&json!({ "accent_color": "indigo" })).expect("update prefs");
+        let prefs = db
+            .update_preferences(&json!({ "accent_color": "indigo" }))
+            .expect("update prefs");
         assert_eq!(prefs["accent_color"], "indigo");
         assert_eq!(prefs["attendance_threshold"], 80);
 
@@ -4302,13 +5085,25 @@ mod tests {
             .expect("add subject");
         let sid = sub["id"].as_str().unwrap().to_string();
 
-        db.mark_attendance(&sid, "present", "2026-11-20", "", "", Some(5), "Lecture").unwrap();
-        db.mark_attendance(&sid, "present", "2026-11-21", "", "", Some(5), "Lecture").unwrap();
+        db.mark_attendance(&sid, "present", "2026-11-20", "", "", Some(5), "Lecture")
+            .unwrap();
+        db.mark_attendance(&sid, "present", "2026-11-21", "", "", Some(5), "Lecture")
+            .unwrap();
         let abs_res = db
             .mark_attendance(&sid, "absent", "2026-11-22", "", "", Some(5), "Lecture")
             .unwrap();
-        db.mark_attendance(&sid, "approved_medical", "2026-11-23", "Fever", "", Some(5), "Lecture").unwrap();
-        db.mark_attendance(&sid, "cancelled", "2026-11-24", "", "", Some(5), "Lecture").unwrap();
+        db.mark_attendance(
+            &sid,
+            "approved_medical",
+            "2026-11-23",
+            "Fever",
+            "",
+            Some(5),
+            "Lecture",
+        )
+        .unwrap();
+        db.mark_attendance(&sid, "cancelled", "2026-11-24", "", "", Some(5), "Lecture")
+            .unwrap();
 
         // Physical = 2 present, 1 absent (3 eligible); medical = 1 (raw attended=3, raw total=4)
         // Adjusted percentage = 2/3 = 66.67%
@@ -4321,30 +5116,40 @@ mod tests {
 
         // Edit absent -> present: now 3/3 eligible = 100%
         let abs_log_id = abs_res["log"]["_id"].as_str().unwrap().to_string();
-        db.edit_attendance(&abs_log_id, "present", Some("Corrected"), None).unwrap();
+        db.edit_attendance(&abs_log_id, "present", Some("Corrected"), None)
+            .unwrap();
         let s_edited = db.get_subject_by_id(&sid).unwrap().unwrap();
         assert_eq!(s_edited["attendance_percentage"].as_f64().unwrap(), 100.0);
 
         // 3. Timetable, manual course, notes, results
-        db.save_timetable_slot(5, &json!({
-            "day": "Monday",
-            "start_time": "09:00",
-            "end_time": "10:00",
-            "subject_id": sid,
-            "type": "Lecture",
-            "classroom": "Room 305"
-        })).unwrap();
-        db.upsert_manual_course(None, &json!({
-            "title": "Distributed Systems",
-            "platform": "coursera",
-            "url": "https://coursera.org",
-            "progress": 60
-        })).unwrap();
+        db.save_timetable_slot(
+            5,
+            &json!({
+                "day": "Monday",
+                "start_time": "09:00",
+                "end_time": "10:00",
+                "subject_id": sid,
+                "type": "Lecture",
+                "classroom": "Room 305"
+            }),
+        )
+        .unwrap();
+        db.upsert_manual_course(
+            None,
+            &json!({
+                "title": "Distributed Systems",
+                "platform": "coursera",
+                "url": "https://coursera.org",
+                "progress": 60
+            }),
+        )
+        .unwrap();
         db.save_note(&json!({
             "title": "Exam Checklist",
             "is_todo": true,
             "todos": [{ "id": "t1", "text": "Finish OS lab file", "completed": false }]
-        })).unwrap();
+        }))
+        .unwrap();
         db.save_semester_results_batch(
             "00113302725",
             &json!({ "name": "Kuber Bassi", "institution": "USICT", "programme": "B.Tech CSE" }),
@@ -4357,16 +5162,24 @@ mod tests {
         ).unwrap();
 
         // Store DPAPI secrets (must NOT appear in export!)
-        db.set_secret("gemini_api_key", "AIzaSecretTest1234").unwrap();
-        db.set_secret("google_refresh_token", "refresh-secret-xyz").unwrap();
+        db.set_secret("gemini_api_key", "AIzaSecretTest1234")
+            .unwrap();
+        db.set_secret("google_refresh_token", "refresh-secret-xyz")
+            .unwrap();
 
         // 4. Atomic export to directory
         let exp_meta = db.export_backup_to_dir(&dir).expect("export to dir");
         let exp_path = PathBuf::from(exp_meta["path"].as_str().unwrap());
         assert!(exp_path.exists());
         let exp_text = std::fs::read_to_string(&exp_path).unwrap();
-        assert!(!exp_text.contains("AIzaSecretTest1234"), "API keys must NEVER leak into export JSON!");
-        assert!(!exp_text.contains("refresh-secret-xyz"), "OAuth tokens must NEVER leak into export JSON!");
+        assert!(
+            !exp_text.contains("AIzaSecretTest1234"),
+            "API keys must NEVER leak into export JSON!"
+        );
+        assert!(
+            !exp_text.contains("refresh-secret-xyz"),
+            "OAuth tokens must NEVER leak into export JSON!"
+        );
         let exported_json: Value = serde_json::from_str(&exp_text).unwrap();
 
         // 5. Reject malformed import BEFORE touching DB
@@ -4379,11 +5192,14 @@ mod tests {
         assert!(db.get_notes().unwrap().is_empty());
         assert!(db.get_manual_courses().unwrap().is_empty());
         assert!(db.get_results_analytics().unwrap().is_null());
-        let snaps: Vec<_> = std::fs::read_dir(dir.join("safety_backups")).unwrap().collect();
+        let snaps: Vec<_> = std::fs::read_dir(dir.join("safety_backups"))
+            .unwrap()
+            .collect();
         assert!(!snaps.is_empty(), "Safety snapshot must exist before wipe");
 
         // 7. Re-import exported JSON -> 100% lossless restore!
-        db.import_backup_json(&exported_json).expect("import exported json");
+        db.import_backup_json(&exported_json)
+            .expect("import exported json");
         assert_eq!(db.get_subjects(Some(5)).unwrap().len(), 1);
         assert_eq!(db.get_manual_courses().unwrap().len(), 1);
         assert_eq!(db.get_notes().unwrap().len(), 1);
@@ -4407,7 +5223,8 @@ mod tests {
                 "date": { "$date": "2026-10-01T00:00:00Z" }
             }]
         });
-        db.import_backup_json(&legacy).expect("import legacy export");
+        db.import_backup_json(&legacy)
+            .expect("import legacy export");
         let leg_subs = db.get_subjects(Some(3)).unwrap();
         assert_eq!(leg_subs.len(), 1);
         assert_eq!(leg_subs[0]["attended"], 1);
@@ -4425,6 +5242,104 @@ mod tests {
         assert_eq!(clean_prof["enrollment_number"], "");
         assert_eq!(clean_prof["current_semester"], 1);
 
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_destructive_operations_stop_when_safety_snapshot_fails() {
+        let (db, dir) = temp_db("snapshot_failure");
+        db.update_profile(&json!({ "name": "Preserve Me" }))
+            .unwrap();
+        db.add_subject(&json!({ "name": "Keep This Subject", "semester": 1 }))
+            .unwrap();
+
+        // A file where the safety-backup directory should be makes snapshot creation fail.
+        std::fs::write(dir.join("safety_backups"), "not a directory").unwrap();
+
+        assert!(db.import_backup_json(&json!({ "subjects": [] })).is_err());
+        assert_eq!(db.get_subjects(Some(1)).unwrap().len(), 1);
+
+        assert!(db.wipe_all_data().is_err());
+        assert_eq!(db.get_subjects(Some(1)).unwrap().len(), 1);
+
+        assert!(db.reset_account_completely().is_err());
+        assert_eq!(db.get_profile().unwrap()["name"], "Preserve Me");
+        assert_eq!(db.get_subjects(Some(1)).unwrap().len(), 1);
+
+        drop(db);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_workspace_wipe_deletes_records_from_stale_sync_peers() {
+        let (db, dir) = temp_db("wipe_sync");
+        let subject = db
+            .add_subject(&json!({ "name": "Sync Delete Subject", "semester": 1 }))
+            .unwrap();
+        let subject_id = val_to_string(subject.get("id").or_else(|| subject.get("_id")));
+        db.mark_attendance(
+            &subject_id,
+            "present",
+            "2026-11-28",
+            "",
+            "",
+            Some(1),
+            "Lecture",
+        )
+        .unwrap();
+        db.save_timetable_structure(1, &json!([{ "label": "Period 1" }]))
+            .unwrap();
+        db.save_timetable_slot(
+            1,
+            &json!({
+                "day": "Monday",
+                "start_time": "09:00 AM",
+                "end_time": "10:00 AM",
+                "subject_id": subject_id,
+                "type": "class"
+            }),
+        )
+        .unwrap();
+        db.upsert_manual_course(None, &json!({ "title": "Sync Delete Course" }))
+            .unwrap();
+        db.save_note(&json!({ "title": "Sync Delete Note" }))
+            .unwrap();
+        db.save_semester_results_batch(
+            "00113302725",
+            &json!({ "name": "Student" }),
+            &[json!({
+                "semester_num": 1,
+                "subjects": [{ "code": "BS-111", "name": "Mathematics", "credits": 4, "grade": "A" }]
+            })],
+            "manual",
+        )
+        .unwrap();
+
+        let (_, stale_peer_snapshot) = db.compute_content_hash().unwrap();
+        db.wipe_all_data().unwrap();
+        let (_, cleared_local_snapshot) = db.compute_content_hash().unwrap();
+        let merged = semester_core::sync::merge_workspace_snapshots(
+            &cleared_local_snapshot,
+            &stale_peer_snapshot,
+        )
+        .unwrap();
+        let snapshot = merged.snapshot;
+
+        assert!(snapshot["subjects"].as_array().unwrap().is_empty());
+        assert!(snapshot["attendance_logs"].as_array().unwrap().is_empty());
+        assert!(snapshot["manual_courses"].as_array().unwrap().is_empty());
+        assert!(snapshot["notes"].as_array().unwrap().is_empty());
+        assert!(snapshot["semester_results"].as_array().unwrap().is_empty());
+        let timetables = snapshot["timetable"].as_array().unwrap();
+        assert!(timetables.iter().all(|tt| {
+            tt["schedule"]
+                .as_object()
+                .unwrap()
+                .values()
+                .all(|day| day.as_array().map(Vec::is_empty).unwrap_or(true))
+        }));
+
+        drop(db);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -4528,7 +5443,9 @@ mod tests {
             ]
         });
 
-        let res = db.import_backup_json(&backup).expect("import legacy payload");
+        let res = db
+            .import_backup_json(&backup)
+            .expect("import legacy payload");
         assert_eq!(res["counts"]["subjects"], 1);
         assert_eq!(res["counts"]["attendance_logs"], 2);
         assert_eq!(res["counts"]["system_logs"], 1);
@@ -4543,7 +5460,11 @@ mod tests {
         assert_eq!(prof["current_semester"], 3);
         assert_eq!(prof["preferences"]["timetable_view"], "grid");
         assert!(prof["preferences"].get("auth_sessions").is_none());
-        assert!(prof["preferences"].get("google_drive_refresh_token").is_none());
+        assert!(
+            prof["preferences"]
+                .get("google_drive_refresh_token")
+                .is_none()
+        );
         assert!(prof["preferences"].get("skills_filter").is_none());
 
         // Subject trackers normalized & medical_leave_count derived
@@ -4597,7 +5518,9 @@ mod tests {
         let (db, dir) = temp_db("real_migration");
 
         // 1. Import into fresh SQLite DB
-        let import_res = db.import_backup_json(&payload).expect("import real migration");
+        let import_res = db
+            .import_backup_json(&payload)
+            .expect("import real migration");
         println!("REAL MIGRATION IMPORT COUNTS: {}", import_res["counts"]);
         assert_eq!(import_res["counts"]["subjects"], 35);
         assert_eq!(import_res["counts"]["attendance_logs"], 817);
@@ -4614,7 +5537,12 @@ mod tests {
         assert_eq!(prof["current_semester"], 3);
         assert_eq!(prof["attendance_threshold"], 60);
         assert_eq!(prof["warning_threshold"], 61);
-        assert!(prof["picture"].as_str().unwrap_or("").starts_with("data:image/webp;base64,"));
+        assert!(
+            prof["picture"]
+                .as_str()
+                .unwrap_or("")
+                .starts_with("data:image/webp;base64,")
+        );
         assert_eq!(prof["preferences"]["timetable_view"], "grid");
 
         // 3. Verify Semester 3 Dashboard math matches exact records (78/236 = 33.05%, 96 medical leaves)
@@ -4634,7 +5562,11 @@ mod tests {
         assert_eq!(fri.len(), 9);
         assert_eq!(fri[0]["start_time"], "08:30 AM");
         assert_eq!(fri[8]["start_time"], "03:05 PM");
-        assert!(fri.iter().filter(|s| s["type"] == "class").all(|s| !s["subject_name"].as_str().unwrap_or("").is_empty()));
+        assert!(
+            fri.iter()
+                .filter(|s| s["type"] == "class")
+                .all(|s| !s["subject_name"].as_str().unwrap_or("").is_empty())
+        );
 
         // 5. Verify Friday 2026-11-20 multi-slot matching for DLCD (11:50 AM & 03:05 PM)
         let fri_classes = db.get_classes_for_date("2026-11-20", 3).unwrap();
@@ -4668,10 +5600,14 @@ mod tests {
     fn test_backup_export_never_leaks_secrets() {
         let dir = std::env::temp_dir().join(format!("semester_sec_test_{}", Uuid::new_v4()));
         let db = DesktopDb::open(dir.join("test.db")).expect("open db");
-        db.set_secret("gemini_api_key", "AIzaSy_SUPER_SECRET_KEY_12345").unwrap();
-        db.set_secret("groq_api_key", "gsk_SUPER_SECRET_GROQ_98765").unwrap();
-        db.set_secret("google_refresh_token", "1//0gSUPER_SECRET_REFRESH_TOKEN").unwrap();
-        db.set_secret("google_access_token", "ya29.SUPER_SECRET_ACCESS_TOKEN").unwrap();
+        db.set_secret("gemini_api_key", "AIzaSy_SUPER_SECRET_KEY_12345")
+            .unwrap();
+        db.set_secret("groq_api_key", "gsk_SUPER_SECRET_GROQ_98765")
+            .unwrap();
+        db.set_secret("google_refresh_token", "1//0gSUPER_SECRET_REFRESH_TOKEN")
+            .unwrap();
+        db.set_secret("google_access_token", "ya29.SUPER_SECRET_ACCESS_TOKEN")
+            .unwrap();
 
         let (_, exported) = db.compute_content_hash().expect("export canonical");
         let serialized = serde_json::to_string(&exported).unwrap();
@@ -4695,7 +5631,9 @@ mod tests {
             .add_subject(&json!({ "name": "Applied Mathematics I", "code": "BS-111", "semester": 1, "credits": 4 }))
             .unwrap();
         let _ = db
-            .add_subject(&json!({ "name": "Human Values", "code": "HS-115", "semester": 1, "credits": 1 }))
+            .add_subject(
+                &json!({ "name": "Human Values", "code": "HS-115", "semester": 1, "credits": 1 }),
+            )
             .unwrap();
         let _ = db
             .add_subject(&json!({ "name": "Applied Mathematics II", "code": "BS-112", "semester": 2, "credits": 3 }))
@@ -4723,7 +5661,12 @@ mod tests {
         ];
 
         let analytics = db
-            .save_semester_results_batch("00113302725", &json!({ "name": "Test" }), &sems, "ipu_portal")
+            .save_semester_results_batch(
+                "00113302725",
+                &json!({ "name": "Test" }),
+                &sems,
+                "ipu_portal",
+            )
             .expect("save results");
 
         // Verify Ordinance 11 grades: 62->B+(7), 96->O(10), 80->A+(9), 46->C(5)
@@ -4739,7 +5682,8 @@ mod tests {
         assert_eq!(analytics["cgpa"], "7.78");
 
         // Live sync test: change BS-111 credits from 4 -> 2 on Dashboard; Results CGPA updates immediately!
-        db.update_subject(s1["_id"].as_str().unwrap(), &json!({ "credits": 2 })).unwrap();
+        db.update_subject(s1["_id"].as_str().unwrap(), &json!({ "credits": 2 }))
+            .unwrap();
         let refreshed = db.get_results_analytics().unwrap();
         // Sem 1 now: (2*7 + 1*10) / 3 = 24 / 3 = 8.00; Overall: (24 + 32) / 7 = 56 / 7 = 8.00
         assert_eq!(refreshed["totalCredits"], 7);
@@ -4758,9 +5702,18 @@ mod tests {
             .add_subject(&json!({ "name": "Data Structures", "code": "CIC-209", "semester": 3, "credits": 4 }))
             .unwrap();
         let sid = sub["_id"].as_str().unwrap().to_string();
-        db.mark_attendance(&sid, "present", "2026-11-20", "", "", Some(3), "class::10:30 AM")
+        db.mark_attendance(
+            &sid,
+            "present",
+            "2026-11-20",
+            "",
+            "",
+            Some(3),
+            "class::10:30 AM",
+        )
+        .unwrap();
+        db.save_note(&json!({ "title": "Exam Prep", "content": "<p>Graphs</p>" }))
             .unwrap();
-        db.save_note(&json!({ "title": "Exam Prep", "content": "<p>Graphs</p>" })).unwrap();
         db.save_semester_results_batch(
             "00113302725",
             &json!({ "name": "Student" }),
@@ -4777,14 +5730,19 @@ mod tests {
         assert_eq!(db.get_subjects(None).unwrap().len(), 0);
 
         // Simulate Drive restore
-        let imported = db.import_backup_json(&drive_payload).expect("restore drive payload");
+        let imported = db
+            .import_backup_json(&drive_payload)
+            .expect("restore drive payload");
         assert_eq!(imported["counts"]["subjects"], 1);
         assert_eq!(imported["counts"]["attendance_logs"], 1);
         assert_eq!(imported["counts"]["notes"], 1);
         assert_eq!(imported["counts"]["semester_results"], 1);
 
         let (restored_hash, _) = db.compute_content_hash().expect("hash after restore");
-        assert_eq!(orig_hash, restored_hash, "restored DB hash must match Drive snapshot hash");
+        assert_eq!(
+            orig_hash, restored_hash,
+            "restored DB hash must match Drive snapshot hash"
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -4823,38 +5781,73 @@ mod tests {
         ];
 
         let res = db
-            .save_semester_results_batch("00113302725", &json!({ "name": "Test" }), &sems, "ipu_portal")
+            .save_semester_results_batch(
+                "00113302725",
+                &json!({ "name": "Test" }),
+                &sems,
+                "ipu_portal",
+            )
             .unwrap();
 
         // ES157 must NOT be 0! Engineering Graphics is a 1-credit lab-only subject (links matched_subject_id to eg_sub)
         let es157 = &res["semesters"][0]["subjects"][0];
-        assert_eq!(es157["credits"], 1, "unset 0 on Dashboard must never zero out ES157");
+        assert_eq!(
+            es157["credits"], 1,
+            "unset 0 on Dashboard must never zero out ES157"
+        );
         assert_eq!(es157["credit_source"], "ipu_scheme");
         assert_eq!(es157["matched_subject_id"], eg_sub["id"]);
 
         // Smart fallback rules when credits are unknown (not in Dashboard or scheme):
         // Theory -> 3, Lab -> 1, Engineering Graphics -> 1, NUES / HVPE -> 2
-        assert_eq!(default_ipu_credits_for_code_and_name("XX301", "Compiler Design").0, 3);
-        assert_eq!(default_ipu_credits_for_code_and_name("XX351", "Compiler Design Lab").0, 1);
-        assert_eq!(default_ipu_credits_for_code_and_name("XX199", "Engineering Graphics").0, 1);
-        assert_eq!(default_ipu_credits_for_code_and_name("XX118", "HVPE (NUES)").0, 2);
+        assert_eq!(
+            default_ipu_credits_for_code_and_name("XX301", "Compiler Design").0,
+            3
+        );
+        assert_eq!(
+            default_ipu_credits_for_code_and_name("XX351", "Compiler Design Lab").0,
+            1
+        );
+        assert_eq!(
+            default_ipu_credits_for_code_and_name("XX199", "Engineering Graphics").0,
+            1
+        );
+        assert_eq!(
+            default_ipu_credits_for_code_and_name("XX118", "HVPE (NUES)").0,
+            2
+        );
 
         // HS115 matched by code from Dashboard (2 Cr)
         assert_eq!(res["semesters"][0]["subjects"][1]["credits"], 2);
-        assert_eq!(res["semesters"][0]["subjects"][1]["credit_source"], "dashboard");
+        assert_eq!(
+            res["semesters"][0]["subjects"][1]["credit_source"],
+            "dashboard"
+        );
 
         // BS112 matched by smart abbreviation matcher ("AM - II" <-> "APPLIED MATHEMATICS - II") even with empty code!
         assert_eq!(res["semesters"][1]["subjects"][0]["credits"], 3);
-        assert_eq!(res["semesters"][1]["subjects"][0]["credit_source"], "dashboard");
+        assert_eq!(
+            res["semesters"][1]["subjects"][0]["credit_source"],
+            "dashboard"
+        );
 
         // Inline manual override in Results updates BOTH Results AND the linked Dashboard subject!
         let updated = db
             .update_result_subject_credit(1, "ES157", "ENGINEERING GRAPHICS - I", 1)
             .unwrap();
         assert_eq!(updated["semesters"][0]["subjects"][0]["credits"], 1);
-        assert_eq!(updated["semesters"][0]["subjects"][0]["credit_source"], "manual");
-        let synced_dash = db.get_subject_by_id(eg_sub["id"].as_str().unwrap()).unwrap().unwrap();
-        assert_eq!(synced_dash["credits"], 1, "Results credit edit must sync back to Dashboard subject");
+        assert_eq!(
+            updated["semesters"][0]["subjects"][0]["credit_source"],
+            "manual"
+        );
+        let synced_dash = db
+            .get_subject_by_id(eg_sub["id"].as_str().unwrap())
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            synced_dash["credits"], 1,
+            "Results credit edit must sync back to Dashboard subject"
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -4866,14 +5859,24 @@ mod tests {
 
         // 1. Seed initial shared workspace on Laptop and mirror onto Phone (simulating initial cloud link)
         laptop
-            .update_profile(&json!({ "name": "Kuber Bassi", "college": "HMRITM", "current_semester": 3 }))
+            .update_profile(
+                &json!({ "name": "Kuber Bassi", "college": "HMRITM", "current_semester": 3 }),
+            )
             .unwrap();
         let ds = laptop
             .add_subject(&json!({ "name": "Data Structures", "code": "CIC-209", "semester": 3, "credits": 4 }))
             .unwrap();
         let ds_id = ds["id"].as_str().unwrap().to_string();
         laptop
-            .mark_attendance(&ds_id, "present", "2026-11-20", "", "", Some(3), "class::09:00 AM")
+            .mark_attendance(
+                &ds_id,
+                "present",
+                "2026-11-20",
+                "",
+                "",
+                Some(3),
+                "class::09:00 AM",
+            )
             .unwrap();
         let old_note = laptop
             .save_note(&json!({ "title": "Old Note", "content": "To be deleted on laptop" }))
@@ -4888,16 +5891,39 @@ mod tests {
 
         // 2. BOTH devices go offline and make diverging edits + deletions!
         // Laptop: updates DS credits 4 -> 3, marks 2026-11-27 Present, adds Laptop note, deletes Old Note
-        laptop.update_subject(&ds_id, &json!({ "credits": 3, "syllabus": "Graphs & Trees" })).unwrap();
         laptop
-            .mark_attendance(&ds_id, "present", "2026-11-27", "Great lecture", "", Some(3), "class::09:00 AM")
+            .update_subject(
+                &ds_id,
+                &json!({ "credits": 3, "syllabus": "Graphs & Trees" }),
+            )
             .unwrap();
-        laptop.save_note(&json!({ "title": "Laptop Note", "content": "Exam schedule" })).unwrap();
+        laptop
+            .mark_attendance(
+                &ds_id,
+                "present",
+                "2026-11-27",
+                "Great lecture",
+                "",
+                Some(3),
+                "class::09:00 AM",
+            )
+            .unwrap();
+        laptop
+            .save_note(&json!({ "title": "Laptop Note", "content": "Exam schedule" }))
+            .unwrap();
         laptop.delete_note(&old_note_id).unwrap();
 
         // Phone: marks 2026-11-28 Absent on SAME subject, adds new OS subject, syncs Sem 2 results
         phone
-            .mark_attendance(&ds_id, "absent", "2026-11-28", "Sick", "", Some(3), "class::10:00 AM")
+            .mark_attendance(
+                &ds_id,
+                "absent",
+                "2026-11-28",
+                "Sick",
+                "",
+                Some(3),
+                "class::10:00 AM",
+            )
             .unwrap();
         phone
             .add_subject(&json!({ "name": "Operating Systems", "code": "CIC-211", "semester": 3, "credits": 4 }))
@@ -4927,13 +5953,20 @@ mod tests {
             "Both devices must compute byte-identical merged snapshots"
         );
 
-        laptop.apply_merged_snapshot(&merged_for_laptop.snapshot).unwrap();
-        phone.apply_merged_snapshot(&merged_for_phone.snapshot).unwrap();
+        laptop
+            .apply_merged_snapshot(&merged_for_laptop.snapshot)
+            .unwrap();
+        phone
+            .apply_merged_snapshot(&merged_for_phone.snapshot)
+            .unwrap();
 
         // 4. Verify BOTH SQLite DBs converged to the EXACT SAME content hash and ZERO lost data!
         let (hash_l, _) = laptop.compute_content_hash().unwrap();
         let (hash_p, _) = phone.compute_content_hash().unwrap();
-        assert_eq!(hash_l, hash_p, "Converged SQLite hashes must be 100% identical");
+        assert_eq!(
+            hash_l, hash_p,
+            "Converged SQLite hashes must be 100% identical"
+        );
 
         // Verify DS subject on both DBs:
         // - credits == 3 & syllabus == "Graphs & Trees" (from Laptop)

@@ -19,14 +19,14 @@ fn load_env_file_vars(path: &Path, keys: &[&str]) {
             continue;
         }
         // Respect explicit process environment overrides if already set
-        if std::env::var(key).ok().filter(|v| !v.trim().is_empty()).is_some() {
+        if std::env::var(key)
+            .ok()
+            .filter(|v| !v.trim().is_empty())
+            .is_some()
+        {
             continue;
         }
-        let val = raw_v
-            .trim()
-            .trim_matches('"')
-            .trim_matches('\'')
-            .trim();
+        let val = raw_v.trim().trim_matches('"').trim_matches('\'').trim();
         if !val.is_empty() {
             println!("cargo:rustc-env={}={}", key, val);
         }

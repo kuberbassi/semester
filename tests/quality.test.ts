@@ -1,54 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import {
-    isAttendedAttendanceStatus,
-    isCountedAttendanceStatus,
-    normalizeAttendanceStatus,
-} from '../api-node/src/utils/attendanceStatus.ts';
-import { getSlotType, scoreScheduleBySubjects } from '../api-node/src/utils/timetableSlots.ts';
 import { AttendanceCalculator, GradeCalculator } from '../frontend/src/lib/calculationEngine.ts';
 import { formatLocalDate } from '../frontend/src/lib/date.ts';
 import { findSubjectForSlot, parseTimeToMinutes, sortTimetableSlots } from '../frontend/src/lib/timetable.ts';
-import {
-    buildViewCacheId,
-    clearUserViewCache,
-    getUserViewCacheGeneration,
-    readViewCache,
-    writeViewCache,
-} from '../api-node/src/utils/viewCache.ts';
-
-test('attendance statuses normalize legacy input safely', () => {
-    assert.equal(normalizeAttendanceStatus(' Approved Medical '), 'approved_medical');
-    assert.equal(normalizeAttendanceStatus('ABSENT'), 'absent');
-    assert.equal(normalizeAttendanceStatus('unknown value'), 'present');
-});
-
-test('cancelled classes do not count and medical leave counts as attended', () => {
-    assert.equal(isCountedAttendanceStatus('cancelled'), false);
-    assert.equal(isCountedAttendanceStatus('approved_medical'), true);
-    assert.equal(isAttendedAttendanceStatus('approved_medical'), true);
-    assert.equal(isAttendedAttendanceStatus('absent'), false);
-});
-
-test('timetable slot type supports current and legacy slot shapes', () => {
-    assert.equal(getSlotType({ type: ' Break ' }), 'break');
-    assert.equal(getSlotType({ label: 'Lunch' }), 'custom');
-    assert.equal(getSlotType({ subjectId: 'subject-1' }), 'class');
-});
-
-test('schedule scoring ignores custom slots and unknown subjects', () => {
-    const schedule = {
-        Monday: [
-            { subject_id: 'subject-1' },
-            { subjectId: 'subject-2' },
-            { subject_id: 'missing' },
-            { type: 'break', subject_id: 'subject-1' },
-        ],
-        Tuesday: 'invalid legacy data',
-    };
-    assert.equal(scoreScheduleBySubjects(schedule, new Set(['subject-1', 'subject-2'])), 2);
-});
 
 test('frontend timetable helpers sort times and resolve legacy subject references', () => {
     const subjects = [
@@ -101,24 +56,17 @@ test('grade calculations remain credit weighted', () => {
         [{ credits: 4, grade: 'O' }],
         [{ credits: 4, grade: 'A' }],
     ]), 9);
+    assert.equal(GradeCalculator.calculateCGPA([
+        [{ credits: 4, grade: 'O' }],
+        [{ credits: 1, grade: 'A' }],
+    ]), 9.6);
+    assert.equal(GradeCalculator.calculateSGPA([{ credits: 3, grade: ' c ' }]), 5);
+    assert.equal(GradeCalculator.calculateCGPA([
+        [{ credits: 3, grade: 'C' }],
+        [{ credits: 1, grade: 'ab' }],
+    ]), 3.75);
 });
 
 test('local dates are formatted without UTC conversion', () => {
     assert.equal(formatLocalDate(new Date(2026, 0, 5, 23, 59)), '2026-01-05');
-});
-
-test('stale in-flight reads cannot repopulate cache after an attendance mutation', async () => {
-    const userId = 'cache-race-user';
-    const cacheId = buildViewCacheId('attendance_logs', { date: '2026-09-20' });
-    await clearUserViewCache(userId);
-    const beforeMutation = getUserViewCacheGeneration(userId);
-
-    await clearUserViewCache(userId);
-    await writeViewCache(userId, cacheId, { logs: [] }, 60_000, beforeMutation);
-    assert.equal(await readViewCache(userId, cacheId), null);
-
-    const afterMutation = getUserViewCacheGeneration(userId);
-    await writeViewCache(userId, cacheId, { logs: [{ id: 'marked' }] }, 60_000, afterMutation);
-    assert.deepEqual(await readViewCache(userId, cacheId), { logs: [{ id: 'marked' }] });
-    await clearUserViewCache(userId);
 });

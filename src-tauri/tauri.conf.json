@@ -30,6 +30,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "createUpdaterArtifacts": true,
     "publisher": "Kuber Bassi",
     "copyright": "Copyright © 2025–2026 Kuber Bassi",
     "shortDescription": "Native Academic Workspace",
@@ -50,6 +51,17 @@
     },
     "android": {
       "debugApplicationIdSuffix": ".debug"
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDIwQ0U5NkRBRUNBQzg4MEUKUldRT2lLenMycGJPSUtucW5WV0NXQ2NwRkZpLy9xQjZocWtqYk9MRnR3eVNWdXRBOGN3OFZxUUEK",
+      "endpoints": [
+        "https://github.com/kuberbassi/semester/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
     }
   }
 }

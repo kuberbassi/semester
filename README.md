@@ -15,6 +15,8 @@
   <a href="https://github.com/kuberbassi/semester/releases/latest"><strong>Latest Release</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="DOCUMENTATION.md"><strong>Architecture Docs</strong></a>
+  &nbsp;&middot;&nbsp;
+  <a href="BUILD_AND_RELEASE.md"><strong>Build &amp; Release Guide</strong></a>
 </p>
 
 ---
@@ -53,7 +55,6 @@ semester/
 ├── semester-android/    # Native Jetpack Compose Android app (UniFFI Rust bridge, Glance widget, CameraX QR)
 ├── docs/                # GitHub Pages download & landing site (https://semester.kuberbassi.com/)
 ├── scripts/             # Android build/deploy helper scripts
-├── api-node/            # Legacy web API workspace & shared domain helpers
 └── tests/               # Unit quality tests
 ```
 
@@ -77,6 +78,9 @@ npx @tauri-apps/cli@2 build --bundles nsis
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/android-dev.ps1 build -Release
 ```
+
+### Publishing signed app updates
+See [docs/RELEASING.md](docs/RELEASING.md) for the GitHub Actions release workflow, signing secrets, and one-time update migration notes.
 
 ---
 

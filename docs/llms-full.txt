@@ -12,20 +12,15 @@ Semester is a native, offline-first academic workspace for **Windows (x64)** and
 Users can run Semester 100% offline with zero sign-in, or optionally connect their own Google account to sync snapshots privately across Windows and Android via Google Drive's hidden `appDataFolder`.
 
 ## 2. Platforms & Download Artifacts
-All official installers are published on GitHub Releases at https://github.com/kuberbassi/semester/releases/latest and surfaced automatically on https://semester.kuberbassi.com/:
+When a native release is published, the static landing page at https://semester.kuberbassi.com/ reads the public GitHub Releases API in the browser and links directly to trusted assets. It does not use a Semester application server:
 
-- **Windows Desktop Installer (Recommended):** `Semester_1.0.0_x64-setup.exe`
+- **Windows Desktop Installer (Recommended):** `Semester_<version>_x64-setup.exe`
   - Built with Tauri v2 + Rust + React/TypeScript
   - Windows 10 / 11 (64-bit)
   - Per-user NSIS setup (no administrator elevation required)
-  - Approx. size: ~5.8 MB
-- **Windows Portable Executable:** `Semester.exe`
-  - Single standalone binary, ~20.1 MB
-- **Android Native APK:** `Semester-v1.0.0-android.apk`
+- **Android Native APK:** `Semester-android.apk`
   - Built with native Jetpack Compose (Kotlin) + compiled Rust `.so` core via UniFFI (`arm64-v8a` & `x86_64`)
   - Android 8.0 (API 26) or newer
-  - Approx. size: ~24.7 MB
-
 ## 3. Feature Breakdown
 
 ### Dashboard & Attendance Engine
@@ -38,7 +33,7 @@ All official installers are published on GitHub Releases at https://github.com/k
 ### Timetable, Calendar & Offline QR Sync
 - Monday–Friday weekly timetable builder supporting multi-period lab blocks, room numbers, and linked enrolled subjects.
 - Monday–Sunday monthly attendance calendar with day-level bulk marking (`All Present`, `All Absent`, `Clear`) and per-slot overrides.
-- **Offline Two-Way QR Timetable Transfer**: Generate a compact QR code or share text on Desktop and scan it directly inside the Android app using the built-in offline CameraX + ZXing scanner (no internet or Google Play Services download required). Missing subjects are created and linked automatically.
+- **Two-Way QR Timetable Transfer**: Generate a high-contrast QR code or share text on Desktop. Android opens Google Code Scanner and returns the result to Semester; if Google Play services is unavailable, offline CameraX + ZXing and gallery import remain available. Missing subjects are created and linked automatically.
 
 ### IPU ExamWeb Results Vault
 - Authenticates directly from the user's device to `https://examweb.ggsipu.ac.in` using manual CAPTCHA entry and client-side salted password hashing.
@@ -52,7 +47,7 @@ All official installers are published on GitHub Releases at https://github.com/k
 - **Online Courses**: Track self-paced courses (Coursera, Udemy, NPTEL, etc.), certificates, and completion progress.
 
 ### Android Home Screen Widget & Schedule Alerts
-- Native Jetpack Glance home screen widget displaying live/next classes, date pill, and one-tap attendance marking.
+- Native responsive Jetpack Glance home screen widget with tappable class and upcoming-exam pages, live/next class information, and one-tap attendance marking.
 - Configurable pre-class schedule notifications (5, 10, or 15 minutes before class) plus Exam Mode reminders. Notification toggle reflects actual OS runtime permission state.
 
 ### Built-In Local AI + Optional BYOK (Gemini / Groq)
@@ -71,13 +66,13 @@ All official installers are published on GitHub Releases at https://github.com/k
 ## 5. Technical Stack
 - **Shared Core (`semester-core`)**: Rust, SQLite (`rusqlite`), UniFFI bindings, CRDT/hash delta sync, attendance math, IPU parser, QR payload codec.
 - **Windows Desktop (`src-tauri` + `frontend`)**: Tauri v2, Tokio, React 19, TypeScript, Vite, Tailwind CSS.
-- **Android (`semester-android`)**: Kotlin, Jetpack Compose, CameraX + ZXing, Jetpack Glance widgets, WorkManager, OkHttp, native Rust JNI libraries (`arm64-v8a` & `x86_64`).
+- **Android (`semester-android`)**: Kotlin, Jetpack Compose, Google Code Scanner with CameraX + ZXing fallback, Jetpack Glance widgets, WorkManager, OkHttp, native Rust JNI libraries (`arm64-v8a` & `x86_64`).
 - **Website (`docs/`)**: Static HTML, CSS, and vanilla JavaScript hosted via GitHub Pages at https://semester.kuberbassi.com/.
 
 ## 6. Frequently Asked Questions
 - **Is Semester free?** Yes, Semester is 100% free and open source under the MIT License.
 - **Does Windows SmartScreen warn during installation?** Because independent open-source builds are not signed with an expensive EV code-signing certificate yet, Windows SmartScreen may show "Windows protected your PC" on first run. Click "More info" -> "Run anyway", and optionally verify the SHA-256 hash against the official GitHub Release.
-- **How do I install Semester on Android?** Download `Semester-v1.0.0-android.apk` from https://semester.kuberbassi.com/ or GitHub Releases, tap the file, allow "Install unknown apps" for your browser or file manager, and install.
+- **How do I install Semester on Android?** Download `Semester-android.apk` from https://semester.kuberbassi.com/ or GitHub Releases, tap the file, allow "Install unknown apps" for your browser or file manager, and install.
 - **Can Semester see my other Google Drive files?** No. It strictly uses the `drive.appdata` scope, which only permits access to Semester's own hidden app folder.
 - **Does it work without internet?** Yes. Attendance, timetables, practicals, notes, offline results vault, QR transfer, and the local AI assistant all work completely offline.
 

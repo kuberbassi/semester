@@ -84,6 +84,7 @@ import com.semester.app.network.AiProvider
 import com.semester.app.notifications.ScheduleAlertManager
 import com.semester.app.sync.GoogleDriveSyncEngine
 import com.semester.app.ui.components.AmbientTopGlow
+import com.semester.app.ui.components.AndroidUpdateCard
 import com.semester.app.ui.components.DangerPillButton
 import com.semester.app.ui.components.GlassIconButton
 import com.semester.app.ui.components.GlassSecondaryButton
@@ -580,6 +581,16 @@ fun SettingsScreen(
                 }
 
                 SettingsTab.DATA -> {
+                    item(key = "app_updates") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 6.dp),
+                        ) {
+                            AndroidUpdateCard()
+                        }
+                    }
+
                     item(key = "drive_card") {
                         Box(
                             modifier = Modifier

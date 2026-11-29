@@ -17,7 +17,6 @@ import com.semester.app.MainActivity
 import com.semester.app.R
 import com.semester.app.core.WorkspaceRepository
 import com.semester.app.core.parseFlexibleTimeMinutes
-import com.semester.app.widget.SemesterGlanceWidget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -447,7 +446,6 @@ class ScheduleAlertReceiver : BroadcastReceiver() {
                 val lead = intent.getIntExtra(ScheduleAlertManager.KEY_LEAD, 5)
                 val id = intent.getIntExtra(ScheduleAlertManager.KEY_NOTIF_ID, 91_000)
                 ScheduleAlertManager.postClassNotification(context, id, subject, timeRange, room, lead)
-                SemesterGlanceWidget.refreshAsync(context.applicationContext)
             }
             ScheduleAlertManager.ACTION_EXAM -> {
                 val title = intent.getStringExtra(ScheduleAlertManager.KEY_EXAM_TITLE).orEmpty().ifBlank { "Upcoming Exam" }
@@ -464,7 +462,6 @@ class ScheduleAlertReceiver : BroadcastReceiver() {
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
                         ScheduleAlertManager.rescheduleToday(context.applicationContext)
-                        SemesterGlanceWidget.refreshAll(context.applicationContext)
                     } finally {
                         pending.finish()
                     }

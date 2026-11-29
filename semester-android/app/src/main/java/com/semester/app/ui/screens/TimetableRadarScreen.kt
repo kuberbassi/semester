@@ -53,7 +53,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccessTime
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -106,12 +105,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import com.google.zxing.EncodeHintType
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.MultiFormatReader
 import com.google.zxing.RGBLuminanceSource
 import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeWriter
+import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import com.semester.app.core.AttendanceLogEntry
 import com.semester.app.core.CalendarDaySummary
 import com.semester.app.core.TimetableData
@@ -175,6 +179,13 @@ fun TimetableRadarScreen(
     val scope = rememberCoroutineScope()
     val chromeScroll = LocalChromeScroll.current
     val isDark = LocalIsDarkTheme.current
+    val googleQrScanner = remember(context) {
+        val options = GmsBarcodeScannerOptions.Builder()
+            .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
+            .enableAutoZoom()
+            .build()
+        GmsBarcodeScanning.getClient(context, options)
+    }
 
     var mode by remember(initialMode) { mutableStateOf(initialMode) } // "radar" | "calendar"
     var timetableView by remember { mutableStateOf("timeline") } // "timeline" | "board"
@@ -246,6 +257,23 @@ fun TimetableRadarScreen(
                     statusBanner = "QR import failed: ${it.message ?: "Unrecognized timetable code"}"
                 }
         }
+    }
+
+    fun startGoogleQrScan() {
+        googleQrScanner.startScan()
+            .addOnSuccessListener { barcode ->
+                val payload = barcode.rawValue
+                if (payload.isNullOrBlank()) {
+                    statusBanner = "The scanner did not return a timetable code. Try again or use Gallery."
+                } else {
+                    handleQrPayloadImport(payload)
+                }
+            }
+            .addOnCanceledListener { /* Keep the import sheet open when the user cancels scanning. */ }
+            .addOnFailureListener {
+                statusBanner = "Google QR scanner is unavailable. Opening the offline camera scanner."
+                showLiveQrCamera = true
+            }
     }
 
     // Gallery QR image picker (100% offline ZXing fallback for WhatsApp/Desktop QR screenshots!)
@@ -1033,7 +1061,7 @@ fun TimetableRadarScreen(
                 context.startActivity(Intent.createChooser(sendIntent, "Share Timetable Code"))
             },
             onScanCamera = {
-                showLiveQrCamera = true
+                startGoogleQrScan()
             },
             onScanGallery = { qrGalleryPicker.launch("image/*") },
             onImportCode = { raw -> handleQrPayloadImport(raw) },
@@ -1987,7 +2015,17 @@ private fun TimetableQrHubSheet(
             if (payload.isNotBlank()) {
                 qrImage = withContext(Dispatchers.Default) {
                     runCatching {
-                        val matrix = QRCodeWriter().encode(payload, BarcodeFormat.QR_CODE, 680, 680)
+                        val matrix = QRCodeWriter().encode(
+                            payload,
+                            BarcodeFormat.QR_CODE,
+                            680,
+                            680,
+                            mapOf(
+                                EncodeHintType.MARGIN to 4,
+                                EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.L,
+                                EncodeHintType.CHARACTER_SET to "UTF-8",
+                            ),
+                        )
                         val bmp = Bitmap.createBitmap(680, 680, Bitmap.Config.ARGB_8888)
                         for (x in 0 until 680) {
                             for (y in 0 until 680) {
@@ -2082,8 +2120,9 @@ private fun TimetableQrHubSheet(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(22.dp))
+                                    .clip(RoundedCornerShape(8.dp))
                                     .background(Color.White)
+                                    .border(1.dp, Color.Black.copy(alpha = 0.12f), RoundedCornerShape(8.dp))
                                     .padding(14.dp),
                             ) {
                                 val bmp = qrImage
@@ -2091,10 +2130,10 @@ private fun TimetableQrHubSheet(
                                     Image(
                                         bitmap = bmp,
                                         contentDescription = "Semester $semester Timetable QR",
-                                        modifier = Modifier.size(220.dp),
+                                        modifier = Modifier.size(240.dp),
                                     )
                                 } else {
-                                    Box(modifier = Modifier.size(220.dp), contentAlignment = Alignment.Center) {
+                                    Box(modifier = Modifier.size(240.dp), contentAlignment = Alignment.Center) {
                                         Text("Generating QR…", color = Color(0xFF0B1020), style = MaterialTheme.typography.bodySmall)
                                     }
                                 }
@@ -2128,14 +2167,14 @@ private fun TimetableQrHubSheet(
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                         Text(
-                            text = "Scan a friend's phone or your Desktop QR — works 100% offline. Matching courses link automatically and missing ones are added to Sem $semester.",
+                            text = "Google’s scanner returns the code here. If it is unavailable, use the offline camera, gallery, or paste option.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                             GradientButton(
-                                text = "Live Camera",
-                                icon = Icons.Rounded.CameraAlt,
+                                text = "Google Scanner",
+                                icon = Icons.Rounded.QrCodeScanner,
                                 onClick = {
                                     haptics.focusSnap()
                                     onScanCamera()

@@ -27,7 +27,9 @@ import {
     CheckCircle2,
     SlidersHorizontal,
 } from 'lucide-react';
-import { IPU_GRADE_POINTS } from '@/pages/Results';
+import { IPU_GRADE_POINTS, getIpuGradePoints } from '@/lib/ipuGrades';
+import type { User } from '@/types';
+import type { IpuResultMetrics, IpuResultSubject, IpuResultsData, IpuSemesterMeta, IpuStudentProfile } from '@/types/ipuResults';
 
 ChartJS.register(
     CategoryScale,
@@ -59,25 +61,25 @@ function isLabSubject(name: string, credits: number) {
 }
 
 type ResultsDashboardProps = {
-    user: any;
+    user: User | null;
     theme: string;
-    results: any;
-    profileInfo: any;
+    results: IpuResultsData;
+    profileInfo: IpuStudentProfile;
     displayBatch: string;
     lastUpdated: string | null;
     formatDate: (value: string | null) => string;
     selectedSem: string;
     setSelectedSem: (value: string) => void;
-    currentMetrics: any;
-    metrics: any;
-    semMetrics: any;
+    currentMetrics: IpuResultMetrics | null;
+    metrics: IpuResultMetrics | null;
+    semMetrics: IpuResultMetrics | null;
     academicStrength: number;
-    currentSubjects: any[];
-    currentSemesterMeta: any;
-    getSubjectMarks: (subject: any) => { internal: number; external: number; total: number; maxMarks: number; hasExplicitTotal: boolean };
+    currentSubjects: IpuResultSubject[];
+    currentSemesterMeta: IpuSemesterMeta | null;
+    getSubjectMarks: (subject: IpuResultSubject) => { internal: number; external: number; total: number; maxMarks: number; hasExplicitTotal: boolean };
     getSubjectDisplayMark: (value: unknown) => string;
     gradeBgClass: (grade: string) => string;
-    getSubjectPercentage: (subject: any) => number;
+    getSubjectPercentage: (subject: IpuResultSubject) => number;
     onUpdateCredit?: (semester: number, code: string, name: string, credits: number) => Promise<void>;
 };
 
@@ -127,14 +129,14 @@ const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
 
     // Completed subjects in active view
     const completedSubjects = useMemo(
-        () => currentSubjects.filter((s: any) => !s.is_pending && s.grade !== '-'),
+        () => currentSubjects.filter((s) => !s.is_pending && s.grade !== '-'),
         [currentSubjects]
     );
 
     // Rich practical insights
     const insights = useMemo(() => {
         if (!completedSubjects.length) return null;
-        const totalCr = completedSubjects.reduce((a: number, s: any) => a + (Number(s.credits || 0) || 0), 0);
+        const totalCr = completedSubjects.reduce((a, s) => a + (Number(s.credits || 0) || 0), 0);
 
         const rankedByScore = [...completedSubjects].sort((a, b) => getSubjectPercentage(b) - getSubjectPercentage(a));
         const strongest = rankedByScore[0];
@@ -145,7 +147,7 @@ const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
             const cr = Number(s.credits || 0) || 0;
             const gp = s.grade_point !== null && s.grade_point !== undefined
                 ? Number(s.grade_point)
-                : (IPU_GRADE_POINTS[String(s.grade || '').toUpperCase()] ?? 0);
+                : getIpuGradePoints(s.grade);
             const drag = totalCr > 0 ? ((10 - gp) * cr) / totalCr : 0;
             return { sub: s, cr, gp, drag };
         });
@@ -182,8 +184,8 @@ const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
         const sems = results?.semesters || [];
         let semDelta: number | null = null;
         if (sems.length >= 2) {
-            const last = parseFloat(sems[sems.length - 1]?.sgpa || '0');
-            const prev = parseFloat(sems[sems.length - 2]?.sgpa || '0');
+            const last = parseFloat(String(sems[sems.length - 1]?.sgpa || '0'));
+            const prev = parseFloat(String(sems[sems.length - 2]?.sgpa || '0'));
             if (last > 0 && prev > 0) semDelta = Math.round((last - prev) * 100) / 100;
         }
 
@@ -226,15 +228,15 @@ const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
 
     // 1. Horizontal Subject Performance Chart
     const scoreChartData = useMemo(() => ({
-        labels: chartSubjects.map((s: any) => {
+        labels: chartSubjects.map((s) => {
             const code = s.code || s.name?.slice(0, 10) || '?';
             return selectedSem === 'overall' && s._semester ? `${code} (S${s._semester})` : code;
         }),
         datasets: [
             {
                 label: 'Score %',
-                data: chartSubjects.map((s: any) => getSubjectPercentage(s)),
-                backgroundColor: chartSubjects.map((s: any) => {
+                data: chartSubjects.map((s) => getSubjectPercentage(s)),
+                backgroundColor: chartSubjects.map((s) => {
                     const pct = getSubjectPercentage(s);
                     if (pct >= 90) return '#10b981';
                     if (pct >= 75) return '#6366f1';
@@ -295,21 +297,21 @@ const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
 
     // 2. Internal vs External Stacked Horizontal Chart
     const componentChartData = useMemo(() => ({
-        labels: chartSubjects.map((s: any) => {
+        labels: chartSubjects.map((s) => {
             const code = s.code || s.name?.slice(0, 10) || '?';
             return selectedSem === 'overall' && s._semester ? `${code} (S${s._semester})` : code;
         }),
         datasets: [
             {
                 label: 'Internal',
-                data: chartSubjects.map((s: any) => getSubjectMarks(s).internal),
+                data: chartSubjects.map((s) => getSubjectMarks(s).internal),
                 backgroundColor: '#38bdf8',
                 borderRadius: 4,
                 barThickness: 14,
             },
             {
                 label: 'External',
-                data: chartSubjects.map((s: any) => getSubjectMarks(s).external),
+                data: chartSubjects.map((s) => getSubjectMarks(s).external),
                 backgroundColor: theme === 'dark' ? '#818cf8' : '#4f46e5',
                 borderRadius: 4,
                 barThickness: 14,
@@ -361,11 +363,11 @@ const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
     const trajectoryData = useMemo(() => {
         const sems = results?.semesters || [];
         return {
-            labels: sems.map((s: any) => `Sem ${s.semester_num ?? s.semester}`),
+            labels: sems.map((s) => `Sem ${s.semester_num ?? s.semester}`),
             datasets: [
                 {
                     label: 'Semester SGPA',
-                    data: sems.map((s: any) => parseFloat(s.sgpa || '0')),
+                    data: sems.map((s) => parseFloat(String(s.sgpa || '0'))),
                     borderColor: '#6366f1',
                     backgroundColor: 'rgba(99, 102, 241, 0.16)',
                     borderWidth: 2.5,
@@ -377,7 +379,7 @@ const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
                 },
                 {
                     label: 'Cumulative CGPA',
-                    data: sems.map((s: any) => parseFloat(s.cumulative_cgpa || s.sgpa || '0')),
+                    data: sems.map((s) => parseFloat(String(s.cumulative_cgpa || s.sgpa || '0'))),
                     borderColor: '#06b6d4',
                     backgroundColor: 'transparent',
                     borderWidth: 2,
@@ -472,7 +474,7 @@ const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
 
     // Filterable subject table rows
     const filteredTableSubjects = useMemo(() => {
-        return currentSubjects.filter((sub: any) => {
+        return currentSubjects.filter((sub) => {
             if (tableFilter === 'distinction') return !sub.is_pending && getSubjectPercentage(sub) >= 75;
             if (tableFilter === 'focus') return !sub.is_pending && getSubjectPercentage(sub) < 70;
             return true;
@@ -570,13 +572,13 @@ const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
                     >
                         Overview
                     </button>
-                    {results.semesters.map((s: any) => {
+                    {results.semesters.map((s) => {
                         const active = String(selectedSem) === String(s.semester);
                         return (
                             <button
                                 key={s.semester}
                                 onClick={() => setSelectedSem(String(s.semester))}
-                                data-tooltip={`Semester ${s.semester} · SGPA ${parseFloat(s.sgpa || '0').toFixed(2)} · ${s.total_credits || 0} Cr`}
+                                data-tooltip={`Semester ${s.semester} · SGPA ${parseFloat(String(s.sgpa || '0')).toFixed(2)} · ${s.total_credits || 0} Cr`}
                                 className={`no-fluid h-8 px-4 rounded-full text-xs font-bold transition-all border cursor-pointer tabular-nums ${
                                     active
                                         ? 'btn-gradient border-transparent'
@@ -585,7 +587,7 @@ const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
                             >
                                 Sem {s.semester}
                                 <span className={`ml-1.5 text-[10px] ${active ? 'opacity-90' : 'text-on-surface-variant/65'}`}>
-                                    {parseFloat(s.sgpa || '0').toFixed(2)}
+                                    {parseFloat(String(s.sgpa || '0')).toFixed(2)}
                                 </span>
                             </button>
                         );
@@ -622,7 +624,7 @@ const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
                         </div>
                         <div>
                             <p className="text-2xl font-extrabold tracking-tight text-on-surface leading-none tabular-nums">
-                                {Math.round(currentMetrics.totalMarks)}/{Math.round(currentMetrics.totalMaxMarks)}
+                                {Math.round(currentMetrics.totalMarks ?? 0)}/{Math.round(currentMetrics.totalMaxMarks ?? 0)}
                             </p>
                             <p className="text-[11px] text-on-surface-variant/65 mt-1.5 tabular-nums">
                                 {academicStrength.toFixed(1)}% raw marks aggregate
@@ -819,8 +821,8 @@ const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
 
                     {/* Semester Cards Row */}
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                        {results.semesters.map((sem: any) => {
-                            const sgpa = sem.sgpa ? parseFloat(sem.sgpa) : 0;
+                        {results.semesters.map((sem) => {
+                            const sgpa = sem.sgpa ? parseFloat(String(sem.sgpa)) : 0;
                             const semCredits = Number(sem.total_credits || 0);
                             const semMarks = Number(sem.total_marks || 0);
                             const semMax = Number(sem.max_marks || 0);
@@ -848,7 +850,7 @@ const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
                                     </div>
                                     <div className="flex items-center justify-between text-[11px] font-semibold text-on-surface-variant/70 mb-2 tabular-nums">
                                         <span>{semMarks}/{semMax} ({semPct}%)</span>
-                                        <span>Cum. CGPA {parseFloat(sem.cumulative_cgpa || sem.sgpa || '0').toFixed(2)}</span>
+                                        <span>Cum. CGPA {parseFloat(String(sem.cumulative_cgpa || sem.sgpa || '0')).toFixed(2)}</span>
                                     </div>
                                     <div className="h-1.5 rounded-full bg-on-surface/[0.08] overflow-hidden">
                                         <div
@@ -981,7 +983,7 @@ const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
                             <h3 className="text-sm font-bold text-on-surface tracking-tight">
                                 {selectedSem === 'overall'
                                     ? 'All Published Papers'
-                                    : `${results.semesters.find((s: any) => String(s.semester) === String(selectedSem))?.semester_label || `Semester ${selectedSem}`} — Papers`}
+                                    : `${results.semesters.find((s) => String(s.semester) === String(selectedSem))?.semester_label || `Semester ${selectedSem}`} — Papers`}
                             </h3>
                             {currentSemesterMeta ? (
                                 <p className="mt-0.5 text-[11px] text-on-surface-variant/60">
@@ -1033,7 +1035,7 @@ const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-on-surface/[0.06] text-xs">
-                                {filteredTableSubjects.map((sub: any, i: number) => {
+                                {filteredTableSubjects.map((sub, i) => {
                                     const { total, maxMarks } = getSubjectMarks(sub);
                                     const isLab = isLabSubject(sub.name || '', sub.credits ? Number(sub.credits) : 3);
                                     const rawInternal = sub.internal ?? (isLab ? (sub.internal_practical ?? sub.internal_theory) : (sub.internal_theory ?? sub.internal_practical));
@@ -1056,7 +1058,7 @@ const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
                                         : sub.credit_source === 'ipu_scheme'
                                         ? `Official GGSIPU CBCS scheme (${sub.credits} Cr)${onUpdateCredit ? ' — click to edit' : ''}`
                                         : `Estimated credit (${sub.credits} Cr)${onUpdateCredit ? ' — click to edit' : ''}`;
-                                    const gp = sub.grade_point ?? (IPU_GRADE_POINTS[String(sub.grade || '').toUpperCase()] ?? 0);
+                                    const gp = sub.grade_point ?? getIpuGradePoints(sub.grade);
                                     const cxg = (Number(sub.credits || 0) || 0) * Number(gp || 0);
 
                                     return (
@@ -1123,7 +1125,7 @@ const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
                                             <td className="px-4 py-3 text-center whitespace-nowrap">
                                                 <span
                                                     data-tooltip={`Grade ${sub.grade || '—'} (${gp} Grade Points)`}
-                                                    className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${gradeBgClass(sub.grade)}`}
+                                                    className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${gradeBgClass(sub.grade || '')}`}
                                                 >
                                                     {sub.grade || '—'}
                                                 </span>

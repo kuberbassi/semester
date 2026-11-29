@@ -51,10 +51,10 @@ const TimetableQrModal: React.FC<TimetableQrModalProps> = ({
             return;
         }
         QRCode.toDataURL(sharePayload, {
-            width: 320,
-            margin: 2,
-            errorCorrectionLevel: 'M',
-            color: { dark: '#0B1020', light: '#FFFFFF' },
+            width: 512,
+            margin: 4,
+            errorCorrectionLevel: 'L',
+            color: { dark: '#111827', light: '#FFFFFF' },
         })
             .then((url) => {
                 if (alive) setQrDataUrl(url);
@@ -137,15 +137,15 @@ const TimetableQrModal: React.FC<TimetableQrModalProps> = ({
                         </div>
                     ) : (
                         <div className="flex flex-col items-center gap-4">
-                            <div className="p-3.5 rounded-3xl bg-white shadow-md border border-black/10">
+                            <div className="p-4 rounded-lg bg-white border border-black/15 shadow-sm">
                                 {qrDataUrl ? (
                                     <img
                                         src={qrDataUrl}
                                         alt={`Semester ${semester} Timetable QR`}
-                                        className="w-56 h-56 rounded-xl block"
+                                        className="w-full max-w-[15rem] aspect-square rounded-none block object-contain select-none"
                                     />
                                 ) : (
-                                    <div className="w-56 h-56 flex items-center justify-center text-xs text-slate-500">
+                                    <div className="w-full max-w-[15rem] aspect-square flex items-center justify-center text-xs text-slate-500">
                                         Generating QR…
                                     </div>
                                 )}

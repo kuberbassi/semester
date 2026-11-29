@@ -36,8 +36,8 @@ $RustDir = Join-Path $RepoRoot "semester-core"
 $AndroidDir = Join-Path $RepoRoot "semester-android"
 $JniLibsDir = Join-Path $AndroidDir "app\src\main\jniLibs"
 $LogDir = Join-Path $RepoRoot "logs\android"
-$AppId = "com.semester.app"
-$MainActivity = "com.semester.app/.MainActivity"
+$AppId = if ($Release) { "com.semester.app" } else { "com.semester.app.debug" }
+$MainActivity = "$AppId/com.semester.app.MainActivity"
 
 # Environment setup (Android Studio JBR + Android SDK + Gradle 9.8.1)
 $JavaHomeCandidate = "C:\Program Files\Android\Android Studio\jbr"

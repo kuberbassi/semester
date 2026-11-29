@@ -8,6 +8,7 @@ import { attendanceService } from '@/services/attendance.service';
 import api from '@/services/api';
 import { useSemester } from '@/contexts/semester-context';
 import { useToast } from '@/components/ui/toast-context';
+import { isTauriDesktop } from '@/utils/platform';
 import PageHeader from '@/components/ui/PageHeader';
 import { RubberSegment } from '@/components/react-bits';
 import SlotModal from '@/components/modals/SlotModal';
@@ -166,7 +167,9 @@ const TimeTable: React.FC = () => {
     const handleSetView = (v: 'grid' | 'list') => {
         setView(v);
         localStorage.setItem('Semester_timetable_view', v);
-        api.post('/api/profile/preferences', { timetable_view: v }).catch(() => {});
+        if (!isTauriDesktop()) {
+            api.post('/api/profile/preferences', { timetable_view: v }).catch(() => {});
+        }
     };
 
     usePageMeta({

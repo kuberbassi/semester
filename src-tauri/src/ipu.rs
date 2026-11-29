@@ -5,7 +5,7 @@ use base64::Engine as _;
 use regex::Regex;
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio::sync::Mutex;
 
@@ -71,7 +71,10 @@ impl IpuSessionManager {
         let client = Self::build_fresh_client()?;
         let resp = client
             .get(IPU_LOGIN_URL)
-            .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+            .header(
+                "Accept",
+                "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            )
             .header("Accept-Language", "en-US,en;q=0.9")
             .send()
             .await
@@ -99,7 +102,10 @@ impl IpuSessionManager {
         let img_resp = client
             .get(&captcha_url)
             .header("Referer", IPU_LOGIN_URL)
-            .header("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
+            .header(
+                "Accept",
+                "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+            )
             .send()
             .await
             .map_err(|e| format!("Failed to download CAPTCHA image: {}", e))?;
@@ -121,14 +127,18 @@ impl IpuSessionManager {
             .map_err(|e| format!("Failed to read CAPTCHA bytes: {}", e))?;
 
         if bytes.len() < 100 || content_type.starts_with("text/") {
-            return Err("IPU portal returned an invalid CAPTCHA response. Please refresh and try again.".to_string());
+            return Err(
+                "IPU portal returned an invalid CAPTCHA response. Please refresh and try again."
+                    .to_string(),
+            );
         }
 
         let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
         let hidden_fields = extract_hidden_fields(&html);
         let field_names = detect_field_names(&html);
         let login_action = detect_login_action(&html);
-        let hash_password = html.contains("hashPassword") || html.to_lowercase().contains("crypt.js");
+        let hash_password =
+            html.contains("hashPassword") || html.to_lowercase().contains("crypt.js");
 
         *self.client.lock().await = Some(client);
 
@@ -157,9 +167,9 @@ impl IpuSessionManager {
     ) -> Result<(Value, Vec<Value>), String> {
         let client = {
             let guard = self.client.lock().await;
-            guard
-                .clone()
-                .ok_or_else(|| "IPU session expired. Click refresh to load a fresh CAPTCHA.".to_string())?
+            guard.clone().ok_or_else(|| {
+                "IPU session expired. Click refresh to load a fresh CAPTCHA.".to_string()
+            })?
         };
 
         let enroll = enrollment.trim();
@@ -199,7 +209,10 @@ impl IpuSessionManager {
             .post(&login_url)
             .header("Referer", IPU_LOGIN_URL)
             .header("Origin", IPU_BASE)
-            .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+            .header(
+                "Accept",
+                "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            )
             .form(&form_pairs)
             .send()
             .await
@@ -263,7 +276,11 @@ impl IpuSessionManager {
             if let Some(sys_msg) = extract_system_message(&h) {
                 return Err(format!("IPU Portal: {}", sys_msg));
             }
-            if !st.is_success() || h.trim().is_empty() || is_login_page(&h) || is_spring_error_page(&h) {
+            if !st.is_success()
+                || h.trim().is_empty()
+                || is_login_page(&h)
+                || is_spring_error_page(&h)
+            {
                 return Err("Portal login did not reach the student dashboard. Verify your enrollment number, password, and case-sensitive CAPTCHA.".to_string());
             }
             (u, h)
@@ -271,8 +288,13 @@ impl IpuSessionManager {
 
         // 1. Scrape student profile from both studenthome and `/web/student/profile`
         let mut merged_profile = extract_profile_from_html(&home_html);
-        if let Ok((_, prof_html, prof_st)) = fetch_following_redirects(&client, IPU_PROFILE_URL, &home_url).await {
-            if prof_st.is_success() && !is_login_page(&prof_html) && !is_spring_error_page(&prof_html) {
+        if let Ok((_, prof_html, prof_st)) =
+            fetch_following_redirects(&client, IPU_PROFILE_URL, &home_url).await
+        {
+            if prof_st.is_success()
+                && !is_login_page(&prof_html)
+                && !is_spring_error_page(&prof_html)
+            {
                 for (k, v) in extract_profile_from_html(&prof_html) {
                     merged_profile.entry(k).or_insert(v);
                 }
@@ -285,7 +307,10 @@ impl IpuSessionManager {
 
         // Check if studenthome itself already contains embedded results table or inline JSON
         for (sem_val, sem_info) in parse_html_tables_for_semesters(&home_html, None) {
-            let snum = sem_val.get("semester_num").and_then(|v| v.as_i64()).unwrap_or(0);
+            let snum = sem_val
+                .get("semester_num")
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0);
             if snum > 0 && seen_sems.insert(snum) {
                 merge_profile_fields(&mut merged_profile, &sem_info);
                 semesters.push(sem_val);
@@ -300,7 +325,9 @@ impl IpuSessionManager {
         for script_url in extract_script_urls(&home_html, &home_url) {
             let clean_u = strip_jsessionid(&script_url);
             if fetched_urls.insert(clean_u) {
-                if let Ok((_, js_text, st)) = fetch_following_redirects(&client, &script_url, &home_url).await {
+                if let Ok((_, js_text, st)) =
+                    fetch_following_redirects(&client, &script_url, &home_url).await
+                {
                     if st.is_success() && !is_spring_error_page(&js_text) {
                         sources.push((script_url, js_text));
                     }
@@ -315,7 +342,9 @@ impl IpuSessionManager {
             if !fetched_urls.insert(clean_u) {
                 continue;
             }
-            if let Ok((page_u, sub_html, st)) = fetch_following_redirects(&client, link_url, &home_url).await {
+            if let Ok((page_u, sub_html, st)) =
+                fetch_following_redirects(&client, link_url, &home_url).await
+            {
                 if !st.is_success() || is_login_page(&sub_html) || is_spring_error_page(&sub_html) {
                     continue;
                 }
@@ -336,7 +365,9 @@ impl IpuSessionManager {
                 for script_url in extract_script_urls(&sub_html, &page_u) {
                     let clean_s = strip_jsessionid(&script_url);
                     if fetched_urls.insert(clean_s) {
-                        if let Ok((_, js_text, js_st)) = fetch_following_redirects(&client, &script_url, &page_u).await {
+                        if let Ok((_, js_text, js_st)) =
+                            fetch_following_redirects(&client, &script_url, &page_u).await
+                        {
                             if js_st.is_success() && !is_spring_error_page(&js_text) {
                                 sources.push((script_url, js_text));
                             }
@@ -364,15 +395,17 @@ impl IpuSessionManager {
         }];
 
         for ep in discover_result_endpoints(&sources) {
-            if !endpoints
-                .iter()
-                .any(|e| strip_jsessionid(&e.url) == strip_jsessionid(&ep.url) && e.method == ep.method)
-            {
+            if !endpoints.iter().any(|e| {
+                strip_jsessionid(&e.url) == strip_jsessionid(&ep.url) && e.method == ep.method
+            }) {
                 endpoints.push(ep);
             }
         }
 
-        if !endpoints.iter().any(|e| strip_jsessionid(&e.url) == IPU_LEGACY_RESULTS_URL && e.method == "GET") {
+        if !endpoints
+            .iter()
+            .any(|e| strip_jsessionid(&e.url) == IPU_LEGACY_RESULTS_URL && e.method == "GET")
+        {
             endpoints.push(DiscoveredEndpoint {
                 url: IPU_LEGACY_RESULTS_URL.to_string(),
                 method: "GET".to_string(),
@@ -402,10 +435,15 @@ impl IpuSessionManager {
                     if seen_sems.contains(&(sem_num as i64)) {
                         continue;
                     }
-                    if let Some((sem_list, info)) = query_endpoint_for_sem(&client, ep, sem_num, &home_url).await {
+                    if let Some((sem_list, info)) =
+                        query_endpoint_for_sem(&client, ep, sem_num, &home_url).await
+                    {
                         merge_profile_fields(&mut merged_profile, &info);
                         for s in sem_list {
-                            let snum = s.get("semester_num").and_then(|v| v.as_i64()).unwrap_or(sem_num as i64);
+                            let snum = s
+                                .get("semester_num")
+                                .and_then(|v| v.as_i64())
+                                .unwrap_or(sem_num as i64);
                             if snum > 0 && seen_sems.insert(snum) {
                                 semesters.push(s);
                                 found_on_this_ep = true;
@@ -416,7 +454,9 @@ impl IpuSessionManager {
 
                 // Fallback to `euno=100` (ALL semesters bundle) if individual semester queries returned nothing
                 if !found_on_this_ep && ep.sem_param == "euno" {
-                    if let Some((bundle_sems, info)) = query_endpoint_for_sem(&client, ep, 100, &home_url).await {
+                    if let Some((bundle_sems, info)) =
+                        query_endpoint_for_sem(&client, ep, 100, &home_url).await
+                    {
                         merge_profile_fields(&mut merged_profile, &info);
                         for s in bundle_sems {
                             let snum = s.get("semester_num").and_then(|v| v.as_i64()).unwrap_or(0);
@@ -484,7 +524,10 @@ async fn fetch_following_redirects(
     let mut resp = client
         .get(&current_url)
         .header("Referer", &current_ref)
-        .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+        .header(
+            "Accept",
+            "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        )
         .send()
         .await
         .map_err(|e| format!("Network error requesting IPU portal: {}", e))?;
@@ -586,7 +629,10 @@ async fn query_endpoint_for_sem(
     parse_any_results_response(trimmed, Some(sem_num))
 }
 
-fn parse_any_results_response(body: &str, fallback_sem: Option<u32>) -> Option<(Vec<Value>, Value)> {
+fn parse_any_results_response(
+    body: &str,
+    fallback_sem: Option<u32>,
+) -> Option<(Vec<Value>, Value)> {
     let trimmed = body.trim();
     if trimmed.is_empty() {
         return None;
@@ -616,7 +662,10 @@ fn parse_any_results_response(body: &str, fallback_sem: Option<u32>) -> Option<(
     None
 }
 
-pub fn parse_json_results(parsed: &Value, fallback_sem: Option<u32>) -> Option<(Vec<Value>, Value)> {
+pub fn parse_json_results(
+    parsed: &Value,
+    fallback_sem: Option<u32>,
+) -> Option<(Vec<Value>, Value)> {
     // Format 0 (Live 2026 Spring Boot Envelope):
     // `{ "status": "OK", "message": "{\"report\":\"IEM\",\"stprofile\":{...},\"header\":[...],\"stresult\":[[...]]}" }`
     if let Some(obj) = parsed.as_object() {
@@ -650,8 +699,11 @@ pub fn parse_json_results(parsed: &Value, fallback_sem: Option<u32>) -> Option<(
 
                 // If `stresult` contains objects instead of arrays, delegate directly
                 if rows.first().map(|v| v.is_object()).unwrap_or(false) {
-                    if let Some((sems, mut arr_info)) = parse_object_array_results(rows, fallback_sem) {
-                        if let (Some(dst), Some(src)) = (arr_info.as_object_mut(), info.as_object()) {
+                    if let Some((sems, mut arr_info)) =
+                        parse_object_array_results(rows, fallback_sem)
+                    {
+                        if let (Some(dst), Some(src)) = (arr_info.as_object_mut(), info.as_object())
+                        {
                             for (k, v) in src {
                                 if !v.as_str().unwrap_or("").is_empty() {
                                     dst.entry(k.clone()).or_insert_with(|| v.clone());
@@ -680,9 +732,18 @@ pub fn parse_json_results(parsed: &Value, fallback_sem: Option<u32>) -> Option<(
                         let h = json_val_to_str(hv).to_lowercase();
                         if h.contains("sem") || h.contains("annual") || h.contains("euno") {
                             col_sem = Some(idx);
-                        } else if (h.contains("paper") || h.contains("subject") || h.contains("course")) && h.contains("code") || h == "code" {
+                        } else if (h.contains("paper")
+                            || h.contains("subject")
+                            || h.contains("course"))
+                            && h.contains("code")
+                            || h == "code"
+                        {
                             col_code = idx;
-                        } else if h.contains("paper") || h.contains("subject") || h.contains("title") || h.contains("name") {
+                        } else if h.contains("paper")
+                            || h.contains("subject")
+                            || h.contains("title")
+                            || h.contains("name")
+                        {
                             col_name = idx;
                         } else if h.contains("internal") || h.contains("minor") {
                             col_int = idx;
@@ -751,8 +812,9 @@ pub fn parse_json_results(parsed: &Value, fallback_sem: Option<u32>) -> Option<(
                             .unwrap_or(1)
                     };
 
-                    let is_pending =
-                        total_raw.is_empty() || total_raw == "-" || total_raw.parse::<f64>().is_err();
+                    let is_pending = total_raw.is_empty()
+                        || total_raw == "-"
+                        || total_raw.parse::<f64>().is_err();
                     let total_marks = total_raw.parse::<f64>().ok();
 
                     let mut sub_obj = json!({
@@ -789,14 +851,18 @@ pub fn parse_json_results(parsed: &Value, fallback_sem: Option<u32>) -> Option<(
                             })
                         })
                         .collect();
-                    out_sems.sort_by_key(|s| s.get("semester_num").and_then(|v| v.as_i64()).unwrap_or(99));
+                    out_sems.sort_by_key(|s| {
+                        s.get("semester_num").and_then(|v| v.as_i64()).unwrap_or(99)
+                    });
                     return Some((out_sems, info));
                 }
             }
         }
 
         // Format C (wrapped): `{ data/results/result/subjects/rows/records/list: [...] }`
-        for key in ["data", "results", "result", "subjects", "rows", "records", "list", "papers"] {
+        for key in [
+            "data", "results", "result", "subjects", "rows", "records", "list", "papers",
+        ] {
             if let Some(arr) = obj.get(key).and_then(|v| v.as_array()) {
                 if let Some((sems, mut info)) = parse_object_array_results(arr, fallback_sem) {
                     if let Some(prof_obj) = obj
@@ -805,7 +871,10 @@ pub fn parse_json_results(parsed: &Value, fallback_sem: Option<u32>) -> Option<(
                         .or_else(|| obj.get("stprofile"))
                         .or_else(|| obj.get("studentInfo"))
                     {
-                        if let (Some(dst), Some(src)) = (info.as_object_mut(), extract_info_from_json_obj(prof_obj).as_object()) {
+                        if let (Some(dst), Some(src)) = (
+                            info.as_object_mut(),
+                            extract_info_from_json_obj(prof_obj).as_object(),
+                        ) {
                             for (k, v) in src {
                                 if !v.as_str().unwrap_or("").is_empty() {
                                     dst.entry(k.clone()).or_insert_with(|| v.clone());
@@ -827,7 +896,10 @@ pub fn parse_json_results(parsed: &Value, fallback_sem: Option<u32>) -> Option<(
     None
 }
 
-fn parse_object_array_results(arr: &[Value], fallback_sem: Option<u32>) -> Option<(Vec<Value>, Value)> {
+fn parse_object_array_results(
+    arr: &[Value],
+    fallback_sem: Option<u32>,
+) -> Option<(Vec<Value>, Value)> {
     if arr.is_empty() {
         return None;
     }
@@ -836,14 +908,47 @@ fn parse_object_array_results(arr: &[Value], fallback_sem: Option<u32>) -> Optio
     let mut grouped: HashMap<u32, (f64, Vec<Value>)> = HashMap::new();
 
     for item in arr {
-        let Some(obj) = item.as_object() else { continue };
-        let name = pick_str(obj, &["papername", "paperName", "paper_name", "subjectname", "subjectName", "subject_name", "name"]);
-        let code = pick_str(obj, &["papercode", "paperCode", "paper_code", "subjectcode", "subjectCode", "code"]);
+        let Some(obj) = item.as_object() else {
+            continue;
+        };
+        let name = pick_str(
+            obj,
+            &[
+                "papername",
+                "paperName",
+                "paper_name",
+                "subjectname",
+                "subjectName",
+                "subject_name",
+                "name",
+            ],
+        );
+        let code = pick_str(
+            obj,
+            &[
+                "papercode",
+                "paperCode",
+                "paper_code",
+                "subjectcode",
+                "subjectCode",
+                "code",
+            ],
+        );
         if name.is_empty() && code.is_empty() {
             continue;
         }
 
-        let sem_raw = pick_u32(obj, &["euno", "semester", "semester_num", "semesterNum", "sem", "semNo"]);
+        let sem_raw = pick_u32(
+            obj,
+            &[
+                "euno",
+                "semester",
+                "semester_num",
+                "semesterNum",
+                "sem",
+                "semNo",
+            ],
+        );
         let sem = sem_raw
             .filter(|&n| n > 0 && n < 20)
             .or_else(|| fallback_sem.filter(|&n| n > 0 && n < 20))
@@ -851,20 +956,61 @@ fn parse_object_array_results(arr: &[Value], fallback_sem: Option<u32>) -> Optio
 
         let sgpa = pick_f64(obj, &["eugpa", "sgpa", "gpa"]).unwrap_or(0.0);
         let internal = {
-            let s = pick_str(obj, &["minorprint", "minorPrint", "internal", "internalMarks", "internal_marks", "minor"]);
+            let s = pick_str(
+                obj,
+                &[
+                    "minorprint",
+                    "minorPrint",
+                    "internal",
+                    "internalMarks",
+                    "internal_marks",
+                    "minor",
+                ],
+            );
             if s.is_empty() { "-".to_string() } else { s }
         };
         let external = {
-            let s = pick_str(obj, &["majorprint", "majorPrint", "external", "externalMarks", "external_marks", "major"]);
+            let s = pick_str(
+                obj,
+                &[
+                    "majorprint",
+                    "majorPrint",
+                    "external",
+                    "externalMarks",
+                    "external_marks",
+                    "major",
+                ],
+            );
             if s.is_empty() { "-".to_string() } else { s }
         };
-        let total_raw = pick_str(obj, &["moderatedprint", "moderatedPrint", "total_marks", "totalMarks", "total", "marks", "moderated"]);
+        let total_raw = pick_str(
+            obj,
+            &[
+                "moderatedprint",
+                "moderatedPrint",
+                "total_marks",
+                "totalMarks",
+                "total",
+                "marks",
+                "moderated",
+            ],
+        );
         let status = pick_str(obj, &["statuscode", "statusCode", "status", "resultStatus"]);
         let grade = pick_str(obj, &["grade", "paperGrade"]);
-        let credits_opt = pick_u32(obj, &["credits", "credit", "paperCredit", "paper_credit"]).filter(|&c| c > 0);
-        let declared = pick_str(obj, &["declareddate", "declaredDate", "declared_date", "resultDate"]);
+        let credits_opt =
+            pick_u32(obj, &["credits", "credit", "paperCredit", "paper_credit"]).filter(|&c| c > 0);
+        let declared = pick_str(
+            obj,
+            &[
+                "declareddate",
+                "declaredDate",
+                "declared_date",
+                "resultDate",
+            ],
+        );
 
-        let is_pending = total_raw.is_empty() || total_raw == "-" || total_raw.parse::<f64>().is_err();
+        let is_pending =
+            total_raw.is_empty() || total_raw == "-" || total_raw.parse::<f64>().is_err();
         let total_marks = total_raw.parse::<f64>().ok();
 
         merge_profile_fields(&mut info_map, &extract_info_from_json_obj(item));
@@ -914,7 +1060,10 @@ fn parse_object_array_results(arr: &[Value], fallback_sem: Option<u32>) -> Optio
 
 /// Format D: Parses server-rendered HTML `<table>` results (in case redesigned Spring Boot
 /// renders Thymeleaf/JSP result tables directly).
-pub fn parse_html_tables_for_semesters(html: &str, fallback_sem: Option<u32>) -> Vec<(Value, Value)> {
+pub fn parse_html_tables_for_semesters(
+    html: &str,
+    fallback_sem: Option<u32>,
+) -> Vec<(Value, Value)> {
     let table_re = Regex::new(r"(?is)<table\b[^>]*>(.*?)</table>").unwrap();
     let tr_re = Regex::new(r"(?is)<tr\b[^>]*>(.*?)</tr>").unwrap();
     let cell_re = Regex::new(r"(?is)<t[hd]\b[^>]*>(.*?)</t[hd]>").unwrap();
@@ -986,11 +1135,17 @@ pub fn parse_html_tables_for_semesters(html: &str, fallback_sem: Option<u32>) ->
             let mut found_sem = None;
 
             for (ci, h) in lower.iter().enumerate() {
-                if (h.contains("paper") || h.contains("subject") || h.contains("course")) && h.contains("code") {
+                if (h.contains("paper") || h.contains("subject") || h.contains("course"))
+                    && h.contains("code")
+                {
                     found_code = Some(ci);
                 } else if h == "code" || h == "papercode" {
                     found_code = Some(ci);
-                } else if h.contains("paper") || h.contains("subject") || h.contains("course name") || h == "title" {
+                } else if h.contains("paper")
+                    || h.contains("subject")
+                    || h.contains("course name")
+                    || h == "title"
+                {
                     found_name = Some(ci);
                 } else if h.contains("internal") || h.contains("minor") {
                     found_int = Some(ci);
@@ -1008,7 +1163,10 @@ pub fn parse_html_tables_for_semesters(html: &str, fallback_sem: Option<u32>) ->
             }
 
             if (found_name.is_some() || found_code.is_some())
-                && (found_tot.is_some() || found_int.is_some() || found_ext.is_some() || found_grade.is_some())
+                && (found_tot.is_some()
+                    || found_int.is_some()
+                    || found_ext.is_some()
+                    || found_grade.is_some())
             {
                 header_idx = Some(ri);
                 col_code = found_code;
@@ -1036,7 +1194,10 @@ pub fn parse_html_tables_for_semesters(html: &str, fallback_sem: Option<u32>) ->
                 continue;
             }
             let lower_name = name.to_lowercase();
-            if lower_name == "total" || lower_name.starts_with("sgpa") || lower_name.starts_with("cgpa") {
+            if lower_name == "total"
+                || lower_name.starts_with("sgpa")
+                || lower_name.starts_with("cgpa")
+            {
                 continue;
             }
             let internal = {
@@ -1059,7 +1220,8 @@ pub fn parse_html_tables_for_semesters(html: &str, fallback_sem: Option<u32>) ->
                 .filter(|&n| n > 0 && n < 20)
                 .unwrap_or(page_sem);
 
-            let is_pending = total_raw.is_empty() || total_raw == "-" || total_raw.parse::<f64>().is_err();
+            let is_pending =
+                total_raw.is_empty() || total_raw == "-" || total_raw.parse::<f64>().is_err();
             let total_marks = total_raw.parse::<f64>().ok();
 
             grouped.entry(row_sem).or_default().push(json!({
@@ -1096,12 +1258,25 @@ pub fn parse_html_tables_for_semesters(html: &str, fallback_sem: Option<u32>) ->
 
 fn extract_script_urls(html: &str, base_url: &str) -> Vec<String> {
     let re = Regex::new(r#"(?is)<script[^>]+src=["']([^"']+)["']"#).unwrap();
-    let skip_vendor = ["jquery", "bootstrap", "popper", "fontawesome", "crypt.js", "loginvalidate.js", "framebuster.js", "chart", "datatables"];
+    let skip_vendor = [
+        "jquery",
+        "bootstrap",
+        "popper",
+        "fontawesome",
+        "crypt.js",
+        "loginvalidate.js",
+        "framebuster.js",
+        "chart",
+        "datatables",
+    ];
     let mut out = Vec::new();
     for cap in re.captures_iter(html) {
         let src = cap[1].trim();
         let low = src.to_lowercase();
-        if src.is_empty() || low.starts_with("http://") || low.starts_with("https://") && !low.starts_with(IPU_BASE) {
+        if src.is_empty()
+            || low.starts_with("http://")
+            || low.starts_with("https://") && !low.starts_with(IPU_BASE)
+        {
             continue;
         }
         if skip_vendor.iter().any(|v| low.contains(v)) {
@@ -1115,8 +1290,20 @@ fn extract_script_urls(html: &str, base_url: &str) -> Vec<String> {
 fn extract_result_nav_links(html: &str, base_url: &str) -> Vec<String> {
     let a_re = Regex::new(r#"(?is)<a[^>]+href=["']([^"'#]+)["'][^>]*>(.*?)</a>"#).unwrap();
     let tag_re = Regex::new(r"(?is)<[^>]+>").unwrap();
-    let keywords = ["result", "mark", "grade", "exam", "search", "report", "score", "academic", "sem"];
-    let skip = ["logout", "forget", "password", "javascript:", "mailto:", "pdf", ".css", ".png", ".jpg"];
+    let keywords = [
+        "result", "mark", "grade", "exam", "search", "report", "score", "academic", "sem",
+    ];
+    let skip = [
+        "logout",
+        "forget",
+        "password",
+        "javascript:",
+        "mailto:",
+        "pdf",
+        ".css",
+        ".png",
+        ".jpg",
+    ];
     let mut out = Vec::new();
     let mut seen = HashSet::new();
 
@@ -1127,7 +1314,10 @@ fn extract_result_nav_links(html: &str, base_url: &str) -> Vec<String> {
         if href.is_empty() || skip.iter().any(|s| low_href.contains(s)) {
             continue;
         }
-        if keywords.iter().any(|k| low_href.contains(k) || text.contains(k)) {
+        if keywords
+            .iter()
+            .any(|k| low_href.contains(k) || text.contains(k))
+        {
             let resolved = resolve_ipu_url(href, base_url);
             if resolved.starts_with(IPU_BASE) && seen.insert(strip_jsessionid(&resolved)) {
                 out.push(resolved);
@@ -1152,34 +1342,35 @@ fn discover_result_endpoints(sources: &[(String, String)]) -> Vec<DiscoveredEndp
     )
     .unwrap();
 
-    let mut push_ep = |url: String, method: &str, sem_param: &str, extra: HashMap<String, String>| {
-        if !url.starts_with(IPU_BASE) {
-            return;
-        }
-        let low = url.to_lowercase();
-        if low.ends_with(".css")
-            || low.ends_with(".js")
-            || low.ends_with(".png")
-            || low.ends_with(".jpg")
-            || low.ends_with(".svg")
-            || low.contains("logout")
-            || low.contains("login")
-            || low.contains("forgetpw")
-            || low.contains("captcha")
-        {
-            return;
-        }
-        let clean = strip_jsessionid(&url);
-        let key = format!("{}|{}|{}", method, clean, sem_param);
-        if seen.insert(key) {
-            out.push(DiscoveredEndpoint {
-                url,
-                method: method.to_string(),
-                sem_param: sem_param.to_string(),
-                extra_params: extra,
-            });
-        }
-    };
+    let mut push_ep =
+        |url: String, method: &str, sem_param: &str, extra: HashMap<String, String>| {
+            if !url.starts_with(IPU_BASE) {
+                return;
+            }
+            let low = url.to_lowercase();
+            if low.ends_with(".css")
+                || low.ends_with(".js")
+                || low.ends_with(".png")
+                || low.ends_with(".jpg")
+                || low.ends_with(".svg")
+                || low.contains("logout")
+                || low.contains("login")
+                || low.contains("forgetpw")
+                || low.contains("captcha")
+            {
+                return;
+            }
+            let clean = strip_jsessionid(&url);
+            let key = format!("{}|{}|{}", method, clean, sem_param);
+            if seen.insert(key) {
+                out.push(DiscoveredEndpoint {
+                    url,
+                    method: method.to_string(),
+                    sem_param: sem_param.to_string(),
+                    extra_params: extra,
+                });
+            }
+        };
 
     for (base_url, content) in sources {
         // 1. HTML Forms referencing euno/sem/result
@@ -1190,7 +1381,12 @@ fn discover_result_endpoints(sources: &[(String, String)]) -> Vec<DiscoveredEndp
             let mut method = "GET".to_string();
             for ac in attr_re.captures_iter(attrs) {
                 let k = ac[1].to_lowercase();
-                let v = ac.get(2).or(ac.get(3)).or(ac.get(4)).map(|m| m.as_str()).unwrap_or("");
+                let v = ac
+                    .get(2)
+                    .or(ac.get(3))
+                    .or(ac.get(4))
+                    .map(|m| m.as_str())
+                    .unwrap_or("");
                 if k == "action" {
                     action = v.trim().to_string();
                 } else if k == "method" && v.eq_ignore_ascii_case("post") {
@@ -1202,20 +1398,28 @@ fn discover_result_endpoints(sources: &[(String, String)]) -> Vec<DiscoveredEndp
             }
             let low_body = body.to_lowercase();
             let low_act = action.to_lowercase();
-            if low_act.contains("login") || low_act.contains("logout") || low_act.contains("password") {
+            if low_act.contains("login")
+                || low_act.contains("logout")
+                || low_act.contains("password")
+            {
                 continue;
             }
-            if low_body.contains("euno") || low_body.contains("sem") || low_act.contains("result") || low_act.contains("search") {
+            if low_body.contains("euno")
+                || low_body.contains("sem")
+                || low_act.contains("result")
+                || low_act.contains("search")
+            {
                 let resolved = resolve_ipu_url(&action, base_url);
-                let sem_p = if low_body.contains("name=\"euno\"") || low_body.contains("name='euno'") {
-                    "euno"
-                } else if low_body.contains("name=\"semester\"") {
-                    "semester"
-                } else if low_body.contains("name=\"sem\"") {
-                    "sem"
-                } else {
-                    "euno"
-                };
+                let sem_p =
+                    if low_body.contains("name=\"euno\"") || low_body.contains("name='euno'") {
+                        "euno"
+                    } else if low_body.contains("name=\"semester\"") {
+                        "semester"
+                    } else if low_body.contains("name=\"sem\"") {
+                        "sem"
+                    } else {
+                        "euno"
+                    };
                 let hidden = extract_hidden_fields(body);
                 push_ep(resolved, &method, sem_p, hidden);
             }
@@ -1228,15 +1432,28 @@ fn discover_result_endpoints(sources: &[(String, String)]) -> Vec<DiscoveredEndp
                 continue;
             }
             let resolved = resolve_ipu_url(raw_u, base_url);
-            let ctx = cap.get(0).map(|m| m.as_str().to_lowercase()).unwrap_or_default();
+            let ctx = cap
+                .get(0)
+                .map(|m| m.as_str().to_lowercase())
+                .unwrap_or_default();
             let is_post = ctx.contains("post");
             let mut extra = HashMap::new();
             if !resolved.contains("flag=") {
                 extra.insert("flag".to_string(), "2".to_string());
             }
-            push_ep(resolved.clone(), if is_post { "POST" } else { "GET" }, "euno", extra.clone());
+            push_ep(
+                resolved.clone(),
+                if is_post { "POST" } else { "GET" },
+                "euno",
+                extra.clone(),
+            );
             // Also try without `flag=2` in case Spring Boot takes only `euno`
-            push_ep(resolved, if is_post { "POST" } else { "GET" }, "euno", HashMap::new());
+            push_ep(
+                resolved,
+                if is_post { "POST" } else { "GET" },
+                "euno",
+                HashMap::new(),
+            );
         }
 
         // 3. Quoted relative/absolute paths mentioning search/result/euno/flag=2
@@ -1259,7 +1476,10 @@ fn discover_result_endpoints(sources: &[(String, String)]) -> Vec<DiscoveredEndp
 }
 
 fn extract_semester_options(sources: &[(String, String)]) -> Vec<u32> {
-    let select_re = Regex::new(r#"(?is)<select[^>]+(?:name|id)=["'][^"']*(?:euno|sem)[^"']*["'][^>]*>(.*?)</select>"#).unwrap();
+    let select_re = Regex::new(
+        r#"(?is)<select[^>]+(?:name|id)=["'][^"']*(?:euno|sem)[^"']*["'][^>]*>(.*?)</select>"#,
+    )
+    .unwrap();
     let opt_re = Regex::new(r#"(?is)<option[^>]+value=["'](\d{1,3})["']"#).unwrap();
     let mut vals = Vec::new();
     let mut seen = HashSet::new();
@@ -1381,7 +1601,8 @@ fn extract_profile_from_html(html: &str) -> HashMap<String, String> {
         }
     }
 
-    let tr_re = Regex::new(r"(?is)<tr[^>]*>\s*<t[dh][^>]*>(.*?)</t[dh]>\s*<td[^>]*>(.*?)</td>").unwrap();
+    let tr_re =
+        Regex::new(r"(?is)<tr[^>]*>\s*<t[dh][^>]*>(.*?)</t[dh]>\s*<td[^>]*>(.*?)</td>").unwrap();
     let kv_re = Regex::new(r#"(?is)<(?:span|div|label|strong|b)[^>]*class=["'][^"']*label[^"']*["'][^>]*>(.*?)</(?:span|div|label|strong|b)>\s*<(?:span|div|p)[^>]*>(.*?)</(?:span|div|p)>"#).unwrap();
     let tag_re = Regex::new(r"(?is)<[^>]+>").unwrap();
 
@@ -1446,13 +1667,19 @@ fn resolve_ipu_url(raw: &str, base_url: &str) -> String {
         // Resolve one directory up from base_url
         let clean_base = strip_jsessionid(base_url);
         let no_query = clean_base.split('?').next().unwrap_or(&clean_base);
-        let dir1 = no_query.rfind('/').map(|i| &no_query[..i]).unwrap_or(IPU_BASE);
+        let dir1 = no_query
+            .rfind('/')
+            .map(|i| &no_query[..i])
+            .unwrap_or(IPU_BASE);
         let dir2 = dir1.rfind('/').map(|i| &dir1[..i]).unwrap_or(IPU_BASE);
         format!("{}/{}", dir2, rest)
     } else {
         let clean_base = strip_jsessionid(base_url);
         let no_query = clean_base.split('?').next().unwrap_or(&clean_base);
-        let dir = no_query.rfind('/').map(|i| &no_query[..=i]).unwrap_or("https://examweb.ggsipu.ac.in/web/");
+        let dir = no_query
+            .rfind('/')
+            .map(|i| &no_query[..=i])
+            .unwrap_or("https://examweb.ggsipu.ac.in/web/");
         format!("{}{}", dir, trimmed.trim_start_matches("./"))
     }
 }
@@ -1484,7 +1711,12 @@ fn extract_hidden_fields(html: &str) -> HashMap<String, String> {
         let mut typ = "text".to_string();
         for ac in attr_re.captures_iter(attrs_str) {
             let k = ac[1].to_lowercase();
-            let v = ac.get(2).or(ac.get(3)).or(ac.get(4)).map(|m| m.as_str()).unwrap_or("");
+            let v = ac
+                .get(2)
+                .or(ac.get(3))
+                .or(ac.get(4))
+                .map(|m| m.as_str())
+                .unwrap_or("");
             match k.as_str() {
                 "name" => name = Some(v.to_string()),
                 "value" => value = v.to_string(),
@@ -1503,7 +1735,10 @@ fn extract_hidden_fields(html: &str) -> HashMap<String, String> {
 
 fn detect_field_names(html: &str) -> IpuFieldNames {
     let name_re = Regex::new(r#"(?is)<input[^>]+name=["']([^"']+)["']"#).unwrap();
-    let names: Vec<String> = name_re.captures_iter(html).map(|c| c[1].to_string()).collect();
+    let names: Vec<String> = name_re
+        .captures_iter(html)
+        .map(|c| c[1].to_string())
+        .collect();
 
     let find_first = |candidates: &[&str], fallback: &str| -> String {
         for cand in candidates {
@@ -1515,9 +1750,21 @@ fn detect_field_names(html: &str) -> IpuFieldNames {
     };
 
     IpuFieldNames {
-        username: find_first(&["username", "j_username", "userid", "user_name", "loginid"], "username"),
+        username: find_first(
+            &["username", "j_username", "userid", "user_name", "loginid"],
+            "username",
+        ),
         password: find_first(&["passwd", "password", "j_password", "pass"], "passwd"),
-        captcha: find_first(&["captcha", "captchavalue", "vcaptcha", "kaptcha", "captchacode"], "captcha"),
+        captcha: find_first(
+            &[
+                "captcha",
+                "captchavalue",
+                "vcaptcha",
+                "kaptcha",
+                "captchacode",
+            ],
+            "captcha",
+        ),
     }
 }
 
@@ -1579,8 +1826,13 @@ pub fn extract_system_message(html: &str) -> Option<String> {
         return None;
     }
     let tag_re = Regex::new(r"(?is)<[^>]+>").unwrap();
-    let msg_re = Regex::new(r#"(?is)<div[^>]*class=["'](?:[^"']*\s)?message(?:\s[^"']*)?["'][^>]*>(.*?)</div>"#).unwrap();
-    let type_re = Regex::new(r#"(?is)<div[^>]*class=["'][^"']*message-type[^"']*["'][^>]*>(.*?)</div>"#).unwrap();
+    let msg_re = Regex::new(
+        r#"(?is)<div[^>]*class=["'](?:[^"']*\s)?message(?:\s[^"']*)?["'][^>]*>(.*?)</div>"#,
+    )
+    .unwrap();
+    let type_re =
+        Regex::new(r#"(?is)<div[^>]*class=["'][^"']*message-type[^"']*["'][^>]*>(.*?)</div>"#)
+            .unwrap();
 
     let msg_type = type_re
         .captures(html)
@@ -1601,7 +1853,9 @@ pub fn extract_system_message(html: &str) -> Option<String> {
         }
     }
     if lower.contains("invalid captcha") {
-        return Some("Invalid Captcha! Please enter the exact case-sensitive characters.".to_string());
+        return Some(
+            "Invalid Captcha! Please enter the exact case-sensitive characters.".to_string(),
+        );
     }
     None
 }
@@ -1624,10 +1878,19 @@ fn detect_lockout(html: &str) -> Option<String> {
 
 fn extract_error_hint(html: &str) -> Option<String> {
     let lower = html.to_lowercase();
-    if lower.contains("captcha") && (lower.contains("invalid") || lower.contains("wrong") || lower.contains("incorrect") || lower.contains("not match")) {
+    if lower.contains("captcha")
+        && (lower.contains("invalid")
+            || lower.contains("wrong")
+            || lower.contains("incorrect")
+            || lower.contains("not match"))
+    {
         return Some("Incorrect CAPTCHA entered. Please refresh and try again.".to_string());
     }
-    if lower.contains("invalid user") || lower.contains("incorrect password") || lower.contains("invalid password") || lower.contains("authentication failed") {
+    if lower.contains("invalid user")
+        || lower.contains("incorrect password")
+        || lower.contains("invalid password")
+        || lower.contains("authentication failed")
+    {
         return Some("Invalid enrollment number or password.".to_string());
     }
     None
@@ -1647,7 +1910,10 @@ mod tests {
     #[test]
     fn test_system_message_and_login_page_detection() {
         let sys_html = r#"<html><head><title>System Message</title></head><body><div class="message-box"><div class="message-type error">ERROR</div><div class="message">Invalid Captcha!</div></div></body></html>"#;
-        assert_eq!(extract_system_message(sys_html).as_deref(), Some("Invalid Captcha!"));
+        assert_eq!(
+            extract_system_message(sys_html).as_deref(),
+            Some("Invalid Captcha!")
+        );
 
         let student_home = r#"<html><head><title>Student Home</title></head><body><a href="/web/logout">Logout</a><a href="/web/student/viewResult">View Result</a></body></html>"#;
         assert!(!is_login_page(student_home));
@@ -1673,14 +1939,23 @@ mod tests {
             }
         "#;
         let links = extract_result_nav_links(home_html, IPU_HOME_URL);
-        assert_eq!(links, vec!["https://examweb.ggsipu.ac.in/web/student/examResult"]);
+        assert_eq!(
+            links,
+            vec!["https://examweb.ggsipu.ac.in/web/student/examResult"]
+        );
 
         let sources = vec![
             (IPU_HOME_URL.to_string(), home_html.to_string()),
-            ("https://examweb.ggsipu.ac.in/web/js/studentResult.js".to_string(), js.to_string()),
+            (
+                "https://examweb.ggsipu.ac.in/web/js/studentResult.js".to_string(),
+                js.to_string(),
+            ),
         ];
         let eps = discover_result_endpoints(&sources);
-        assert!(eps.iter().any(|e| e.url.contains("/web/student/fetchSemesterResult")));
+        assert!(
+            eps.iter()
+                .any(|e| e.url.contains("/web/student/fetchSemesterResult"))
+        );
         assert_eq!(extract_semester_options(&sources), vec![1, 2]);
 
         // Format C: Spring Boot camelCase JSON
@@ -1736,7 +2011,8 @@ mod tests {
             "message": inner.to_string()
         });
 
-        let (sems, info) = parse_json_results(&envelope, Some(1)).expect("parse double-encoded envelope");
+        let (sems, info) =
+            parse_json_results(&envelope, Some(1)).expect("parse double-encoded envelope");
         assert_eq!(sems.len(), 1);
         assert_eq!(sems[0]["semester_num"], 1);
         assert_eq!(sems[0]["subjects"].as_array().unwrap().len(), 2);
@@ -1752,18 +2028,35 @@ mod tests {
         // Profile page HTML-encoded JSON extraction
         let prof_html = r#"<html><body>[{&quot;nrollno&quot; : &quot;00113302725&quot;, &quot;stname&quot; : &quot;TEST STUDENT&quot;, &quot;gender&quot; : &quot;M&quot;, &quot;father&quot; : &quot;FATHER NAME&quot;}]</body></html>"#;
         let extracted = extract_profile_from_html(prof_html);
-        assert_eq!(extracted.get("roll_no").map(String::as_str), Some("00113302725"));
+        assert_eq!(
+            extracted.get("roll_no").map(String::as_str),
+            Some("00113302725")
+        );
         assert_eq!(extracted.get("gender").map(String::as_str), Some("M"));
-        assert_eq!(extracted.get("father").map(String::as_str), Some("FATHER NAME"));
+        assert_eq!(
+            extracted.get("father").map(String::as_str),
+            Some("FATHER NAME")
+        );
     }
 
     #[tokio::test]
+    #[ignore = "requires live ExamWeb connectivity; run explicitly with --ignored"]
     async fn test_live_ipu_captcha_fetch() {
         let mgr = IpuSessionManager::new();
         let sess = mgr.fetch_captcha().await.expect("live IPU captcha fetch");
-        assert!(sess.captcha_image.starts_with("data:image/"), "invalid captcha data uri");
+        assert!(
+            sess.captcha_image.starts_with("data:image/"),
+            "invalid captcha data uri"
+        );
         assert!(sess.captcha_image.len() > 200, "captcha image too small");
-        assert!(sess.hash_password, "expected live crypt.js hash_password=true");
-        assert!(sess.login_action.contains("/web/login"), "unexpected login_action: {}", sess.login_action);
+        assert!(
+            sess.hash_password,
+            "expected live crypt.js hash_password=true"
+        );
+        assert!(
+            sess.login_action.contains("/web/login"),
+            "unexpected login_action: {}",
+            sess.login_action
+        );
     }
 }

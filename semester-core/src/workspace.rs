@@ -29,7 +29,11 @@ fn split_programme_and_branch(prog: &str) -> (String, String) {
     }
     if let (Some(open), Some(close)) = (clean.find('('), clean.rfind(')')) {
         if close > open {
-            let course = clean[..open].trim().trim_end_matches('-').trim().to_string();
+            let course = clean[..open]
+                .trim()
+                .trim_end_matches('-')
+                .trim()
+                .to_string();
             let branch = clean[open + 1..close].trim().to_string();
             return (course, branch);
         }
@@ -41,7 +45,11 @@ fn split_programme_and_branch(prog: &str) -> (String, String) {
 }
 
 fn normalize_batch_from_info(raw_batch: &str, adm_year: &str) -> String {
-    let candidate = if !raw_batch.trim().is_empty() { raw_batch.trim() } else { adm_year.trim() };
+    let candidate = if !raw_batch.trim().is_empty() {
+        raw_batch.trim()
+    } else {
+        adm_year.trim()
+    };
     if candidate.len() == 4 && candidate.chars().all(|c| c.is_ascii_digit()) {
         if let Ok(yr) = candidate.parse::<i32>() {
             if (2015..=2040).contains(&yr) {
@@ -90,13 +98,25 @@ fn unwrap_mongo_val(v: &Value) -> Value {
         if let Some(s) = obj.get("$date") {
             return s.clone();
         }
-        if let Some(s) = obj.get("$numberInt").and_then(|x| x.as_str()).and_then(|x| x.parse::<i64>().ok()) {
+        if let Some(s) = obj
+            .get("$numberInt")
+            .and_then(|x| x.as_str())
+            .and_then(|x| x.parse::<i64>().ok())
+        {
             return json!(s);
         }
-        if let Some(s) = obj.get("$numberLong").and_then(|x| x.as_str()).and_then(|x| x.parse::<i64>().ok()) {
+        if let Some(s) = obj
+            .get("$numberLong")
+            .and_then(|x| x.as_str())
+            .and_then(|x| x.parse::<i64>().ok())
+        {
             return json!(s);
         }
-        if let Some(s) = obj.get("$numberDouble").and_then(|x| x.as_str()).and_then(|x| x.parse::<f64>().ok()) {
+        if let Some(s) = obj
+            .get("$numberDouble")
+            .and_then(|x| x.as_str())
+            .and_then(|x| x.parse::<f64>().ok())
+        {
             return json!(s);
         }
     }
@@ -114,8 +134,15 @@ fn val_to_string(v: Option<&Value>) -> String {
 
 fn val_to_i64(v: Option<&Value>, fallback: i64) -> i64 {
     match v.map(unwrap_mongo_val) {
-        Some(Value::Number(n)) => n.as_i64().or_else(|| n.as_f64().map(|f| f.round() as i64)).unwrap_or(fallback),
-        Some(Value::String(s)) => s.trim().parse::<f64>().map(|f| f.round() as i64).unwrap_or(fallback),
+        Some(Value::Number(n)) => n
+            .as_i64()
+            .or_else(|| n.as_f64().map(|f| f.round() as i64))
+            .unwrap_or(fallback),
+        Some(Value::String(s)) => s
+            .trim()
+            .parse::<f64>()
+            .map(|f| f.round() as i64)
+            .unwrap_or(fallback),
         _ => fallback,
     }
 }
@@ -290,8 +317,8 @@ fn tokenize_expanded_name(name: &str) -> Vec<String> {
     let mut expanded = Vec::new();
     for t in raw_tokens {
         match t.as_str() {
-            "and" | "of" | "in" | "the" | "for" | "to" | "using" | "with" | "a" | "an"
-            | "i" | "ii" | "iii" | "iv" | "1" | "2" | "3" | "4" => {}
+            "and" | "of" | "in" | "the" | "for" | "to" | "using" | "with" | "a" | "an" | "i"
+            | "ii" | "iii" | "iv" | "1" | "2" | "3" | "4" => {}
             "am" => expanded.extend(["applied".into(), "mathematics".into()]),
             "ap" => expanded.extend(["applied".into(), "physics".into()]),
             "ac" => expanded.extend(["applied".into(), "chemistry".into()]),
@@ -300,21 +327,34 @@ fn tokenize_expanded_name(name: &str) -> Vec<String> {
             "es" => expanded.extend(["electrical".into(), "science".into()]),
             "evs" => expanded.extend(["environmental".into(), "studies".into()]),
             "mp" => expanded.extend(["manufacturing".into(), "processes".into()]),
-            "hv" | "hve" | "hvpe" => expanded.extend(["human".into(), "values".into(), "ethics".into()]),
+            "hv" | "hve" | "hvpe" => {
+                expanded.extend(["human".into(), "values".into(), "ethics".into()])
+            }
             "wt" | "wp" => expanded.extend(["workshop".into(), "practice".into()]),
             "prog" => expanded.push("programming".into()),
             "comm" => expanded.push("communication".into()),
             "eng" | "engg" => expanded.push("engineering".into()),
             "math" | "maths" => expanded.push("mathematics".into()),
-            "dlcd" => expanded.extend(["digital".into(), "logic".into(), "computer".into(), "design".into()]),
+            "dlcd" => expanded.extend([
+                "digital".into(),
+                "logic".into(),
+                "computer".into(),
+                "design".into(),
+            ]),
             "ds" => expanded.extend(["data".into(), "structures".into()]),
             "dsa" => expanded.extend(["data".into(), "structures".into(), "algorithms".into()]),
-            "oop" | "oops" => expanded.extend(["object".into(), "oriented".into(), "programming".into()]),
+            "oop" | "oops" => {
+                expanded.extend(["object".into(), "oriented".into(), "programming".into()])
+            }
             "os" => expanded.extend(["operating".into(), "systems".into()]),
             "dbms" => expanded.extend(["database".into(), "management".into(), "systems".into()]),
             "cn" => expanded.extend(["computer".into(), "networks".into()]),
             "daa" => expanded.extend(["design".into(), "analysis".into(), "algorithms".into()]),
-            "coa" => expanded.extend(["computer".into(), "organization".into(), "architecture".into()]),
+            "coa" => expanded.extend([
+                "computer".into(),
+                "organization".into(),
+                "architecture".into(),
+            ]),
             "cm" => expanded.extend(["computational".into(), "methods".into()]),
             "dm" => expanded.extend(["discrete".into(), "mathematics".into()]),
             "prac" | "practicals" => expanded.push("lab".into()),
@@ -343,13 +383,13 @@ fn default_ipu_credits_for_code_and_name(code: &str, name: &str) -> (i64, &'stat
         "hs115" | "hs116" => Some(2),
         // Engineering Graphics, Workshop & Labs are 1-credit practical subjects
         "es157" | "es158" | "es163" | "es164" => Some(1),
-        "bs151" | "bs152" | "bs155" | "bs156" | "bs161" | "bs162" | "es153" | "es154"
-        | "es155" | "es156" | "es159" | "es160" => Some(1),
-        "es201" | "cic205" | "cic209" | "ecc207" | "cic211" | "cic206" | "cic208"
-        | "cic210" | "cic212" | "bs202" => Some(4),
+        "bs151" | "bs152" | "bs155" | "bs156" | "bs161" | "bs162" | "es153" | "es154" | "es155"
+        | "es156" | "es159" | "es160" => Some(1),
+        "es201" | "cic205" | "cic209" | "ecc207" | "cic211" | "cic206" | "cic208" | "cic210"
+        | "cic212" | "bs202" => Some(4),
         "hs201" | "hs202" | "ms201" | "ms202" | "ict201" => Some(3),
-        "cic251" | "cic253" | "cic255" | "ecc257" | "es251" | "cic252" | "cic254"
-        | "cic256" | "cic258" => Some(1),
+        "cic251" | "cic253" | "cic255" | "ecc257" | "es251" | "cic252" | "cic254" | "cic256"
+        | "cic258" => Some(1),
         _ => None,
     };
     if let Some(c) = known {
@@ -402,7 +442,8 @@ struct DashCreditRow {
 
 fn load_dashboard_credit_rows(conn: &Connection) -> Vec<DashCreditRow> {
     let mut rows = Vec::new();
-    let Ok(mut stmt) = conn.prepare("SELECT id, semester, code, name, credits FROM subjects") else {
+    let Ok(mut stmt) = conn.prepare("SELECT id, semester, code, name, credits FROM subjects")
+    else {
         return rows;
     };
     let Ok(iter) = stmt.query_map([], |r| {
@@ -451,7 +492,10 @@ fn find_matching_dashboard_subject<'a>(
         if let Some(hit) = rows
             .iter()
             .find(|r| r.semester == semester && r.code_key == ckey && r.credits > 0)
-            .or_else(|| rows.iter().find(|r| r.semester == semester && r.code_key == ckey))
+            .or_else(|| {
+                rows.iter()
+                    .find(|r| r.semester == semester && r.code_key == ckey)
+            })
         {
             return Some(hit);
         }
@@ -464,7 +508,10 @@ fn find_matching_dashboard_subject<'a>(
         }
     }
     if nkey.len() >= 4 {
-        if let Some(hit) = rows.iter().find(|r| r.semester == semester && r.name_key == nkey) {
+        if let Some(hit) = rows
+            .iter()
+            .find(|r| r.semester == semester && r.name_key == nkey)
+        {
             return Some(hit);
         }
         if let Some(hit) = rows.iter().find(|r| r.name_key == nkey) {
@@ -555,7 +602,8 @@ impl WorkspaceDb {
                 let _ = std::fs::create_dir_all(parent);
             }
         }
-        let conn = Connection::open(path).map_err(|e| format!("Failed opening SQLite DB: {}", e))?;
+        let conn =
+            Connection::open(path).map_err(|e| format!("Failed opening SQLite DB: {}", e))?;
         let db = Self {
             conn: Mutex::new(conn),
         };
@@ -698,7 +746,8 @@ impl WorkspaceDb {
                 color TEXT NOT NULL DEFAULT '',
                 category TEXT NOT NULL DEFAULT '',
                 created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL
+                updated_at TEXT NOT NULL,
+                archive_updated_at TEXT NOT NULL DEFAULT ''
             );
 
             CREATE TABLE IF NOT EXISTS system_logs (
@@ -729,6 +778,18 @@ impl WorkspaceDb {
             "#,
         )
         .map_err(|e| format!("Failed initializing workspace schema: {}", e))?;
+
+        // Keep older local databases compatible and initialize archive timestamps from
+        // the last known note change until a device writes a dedicated archive event.
+        let _ = conn.execute(
+            "ALTER TABLE notes ADD COLUMN archive_updated_at TEXT NOT NULL DEFAULT ''",
+            [],
+        );
+        conn.execute(
+            "UPDATE notes SET archive_updated_at = updated_at WHERE archive_updated_at = ''",
+            [],
+        )
+        .map_err(|e| e.to_string())?;
 
         let ts = now_iso();
         conn.execute(
@@ -769,15 +830,22 @@ impl WorkspaceDb {
 
     pub fn get_meta(&self, key: &str) -> Result<Option<String>, String> {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
-        conn.query_row("SELECT value FROM sync_meta WHERE key = ?1", params![key], |r| r.get(0))
-            .optional()
-            .map_err(|e| e.to_string())
+        conn.query_row(
+            "SELECT value FROM sync_meta WHERE key = ?1",
+            params![key],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())
     }
 
     pub fn set_meta(&self, key: &str, value: &str) -> Result<(), String> {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
-        conn.execute("INSERT OR REPLACE INTO sync_meta (key, value) VALUES (?1, ?2)", params![key, value])
-            .map_err(|e| e.to_string())?;
+        conn.execute(
+            "INSERT OR REPLACE INTO sync_meta (key, value) VALUES (?1, ?2)",
+            params![key, value],
+        )
+        .map_err(|e| e.to_string())?;
         Ok(())
     }
 
@@ -800,7 +868,10 @@ impl WorkspaceDb {
         let cutoff = (Utc::now() - chrono::Duration::days(max_age_days.max(1))).to_rfc3339();
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
         let n = conn
-            .execute("DELETE FROM sync_tombstones WHERE deleted_at < ?1", params![cutoff])
+            .execute(
+                "DELETE FROM sync_tombstones WHERE deleted_at < ?1",
+                params![cutoff],
+            )
             .map_err(|e| e.to_string())?;
         Ok(n)
     }
@@ -886,7 +957,9 @@ impl WorkspaceDb {
         }
 
         let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
-        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(|e| e.to_string())?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| e.to_string())?;
         tx.execute(
             r#"
             UPDATE user_profile
@@ -939,7 +1012,8 @@ impl WorkspaceDb {
         let created_at: String = r.get::<_, String>(16).unwrap_or_default();
         let updated_at: String = r.get::<_, String>(17).unwrap_or_default();
 
-        let categories: Value = serde_json::from_str(&cats_str).unwrap_or_else(|_| json!(["Theory"]));
+        let categories: Value =
+            serde_json::from_str(&cats_str).unwrap_or_else(|_| json!(["Theory"]));
         let practicals: Value = serde_json::from_str(&prac_str)
             .unwrap_or_else(|_| json!({ "total": 10, "completed": 0, "hardcopy": false }));
         let assignments: Value = serde_json::from_str(&asgn_str)
@@ -994,7 +1068,8 @@ impl WorkspaceDb {
             let rows = stmt
                 .query_map(params![sem], |r| Self::map_subject_row(r, default_target))
                 .map_err(|e| e.to_string())?;
-            rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+            rows.collect::<Result<Vec<_>, _>>()
+                .map_err(|e| e.to_string())
         } else {
             let mut stmt = conn
                 .prepare(
@@ -1004,7 +1079,8 @@ impl WorkspaceDb {
             let rows = stmt
                 .query_map([], |r| Self::map_subject_row(r, default_target))
                 .map_err(|e| e.to_string())?;
-            rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+            rows.collect::<Result<Vec<_>, _>>()
+                .map_err(|e| e.to_string())
         }
     }
 
@@ -1028,7 +1104,11 @@ impl WorkspaceDb {
         }
         let id = {
             let g = val_to_string(payload.get("id").or_else(|| payload.get("_id")));
-            if g.is_empty() { Uuid::new_v4().to_string() } else { g }
+            if g.is_empty() {
+                Uuid::new_v4().to_string()
+            } else {
+                g
+            }
         };
         let semester = val_to_i64(payload.get("semester"), 1).clamp(1, 8);
         let code = val_to_string(payload.get("code"));
@@ -1047,7 +1127,11 @@ impl WorkspaceDb {
         let subject_type = {
             let g = val_to_string(payload.get("type"));
             if g.is_empty() {
-                if is_prac { "practical".to_string() } else { "theory".to_string() }
+                if is_prac {
+                    "practical".to_string()
+                } else {
+                    "theory".to_string()
+                }
             } else {
                 g
             }
@@ -1056,7 +1140,9 @@ impl WorkspaceDb {
         let ts = now_iso();
 
         let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
-        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(|e| e.to_string())?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| e.to_string())?;
         tx.execute(
             r#"
             INSERT INTO subjects (
@@ -1073,14 +1159,19 @@ impl WorkspaceDb {
                 classroom,
                 semester,
                 subject_type,
-                serde_json::to_string(&categories_val).unwrap_or_else(|_| "[\"Theory\"]".to_string()),
+                serde_json::to_string(&categories_val)
+                    .unwrap_or_else(|_| "[\"Theory\"]".to_string()),
                 credits,
                 target,
                 ts
             ],
         )
         .map_err(|e| e.to_string())?;
-        Self::append_log_tx(&tx, "Subject Added", &format!("Created {} (Sem {})", name, semester));
+        Self::append_log_tx(
+            &tx,
+            "Subject Added",
+            &format!("Created {} (Sem {})", name, semester),
+        );
         tx.commit().map_err(|e| e.to_string())?;
         drop(conn);
 
@@ -1098,15 +1189,39 @@ impl WorkspaceDb {
             .map(|v| val_to_string(Some(v)))
             .filter(|s| !s.trim().is_empty())
             .unwrap_or_else(|| val_to_string(existing.get("name")));
-        let code = patch.get("code").map(|v| val_to_string(Some(v))).unwrap_or_else(|| val_to_string(existing.get("code")));
-        let professor = patch.get("professor").map(|v| val_to_string(Some(v))).unwrap_or_else(|| val_to_string(existing.get("professor")));
-        let classroom = patch.get("classroom").map(|v| val_to_string(Some(v))).unwrap_or_else(|| val_to_string(existing.get("classroom")));
-        let syllabus = patch.get("syllabus").map(|v| val_to_string(Some(v))).unwrap_or_else(|| val_to_string(existing.get("syllabus")));
-        let semester = patch.get("semester").map(|v| val_to_i64(Some(v), 1).clamp(1, 8)).unwrap_or_else(|| val_to_i64(existing.get("semester"), 1));
-        let credits = patch.get("credits").map(|v| val_to_i64(Some(v), 3).clamp(0, 12)).unwrap_or_else(|| val_to_i64(existing.get("credits"), 3));
-        let target = patch.get("target").map(|v| val_to_i64(Some(v), 75).clamp(1, 100)).unwrap_or_else(|| val_to_i64(existing.get("target"), 75));
+        let code = patch
+            .get("code")
+            .map(|v| val_to_string(Some(v)))
+            .unwrap_or_else(|| val_to_string(existing.get("code")));
+        let professor = patch
+            .get("professor")
+            .map(|v| val_to_string(Some(v)))
+            .unwrap_or_else(|| val_to_string(existing.get("professor")));
+        let classroom = patch
+            .get("classroom")
+            .map(|v| val_to_string(Some(v)))
+            .unwrap_or_else(|| val_to_string(existing.get("classroom")));
+        let syllabus = patch
+            .get("syllabus")
+            .map(|v| val_to_string(Some(v)))
+            .unwrap_or_else(|| val_to_string(existing.get("syllabus")));
+        let semester = patch
+            .get("semester")
+            .map(|v| val_to_i64(Some(v), 1).clamp(1, 8))
+            .unwrap_or_else(|| val_to_i64(existing.get("semester"), 1));
+        let credits = patch
+            .get("credits")
+            .map(|v| val_to_i64(Some(v), 3).clamp(0, 12))
+            .unwrap_or_else(|| val_to_i64(existing.get("credits"), 3));
+        let target = patch
+            .get("target")
+            .map(|v| val_to_i64(Some(v), 75).clamp(1, 100))
+            .unwrap_or_else(|| val_to_i64(existing.get("target"), 75));
         let med_count = val_to_i64(existing.get("medical_leave_count"), 0);
-        let raw_total = patch.get("total").map(|v| val_to_i64(Some(v), 0).max(med_count)).unwrap_or_else(|| val_to_i64(existing.get("total"), 0));
+        let raw_total = patch
+            .get("total")
+            .map(|v| val_to_i64(Some(v), 0).max(med_count))
+            .unwrap_or_else(|| val_to_i64(existing.get("total"), 0));
         let raw_attended = if let Some(av) = patch.get("attended") {
             let phys = val_to_i64(Some(av), 0).max(0);
             (phys + med_count).min(raw_total)
@@ -1117,28 +1232,57 @@ impl WorkspaceDb {
             .get("categories")
             .filter(|v| v.is_array())
             .cloned()
-            .unwrap_or_else(|| existing.get("categories").cloned().unwrap_or_else(|| json!(["Theory"])));
+            .unwrap_or_else(|| {
+                existing
+                    .get("categories")
+                    .cloned()
+                    .unwrap_or_else(|| json!(["Theory"]))
+            });
         let practicals = if patch.get("practicals").is_some() {
-            let mut base = existing.get("practicals").cloned().unwrap_or_else(|| json!({ "total": 10, "completed": 0, "hardcopy": false }));
-            if let (Some(dst), Some(src)) = (base.as_object_mut(), patch.get("practicals").and_then(|v| v.as_object())) {
-                for (k, v) in src { dst.insert(k.clone(), v.clone()); }
+            let mut base = existing
+                .get("practicals")
+                .cloned()
+                .unwrap_or_else(|| json!({ "total": 10, "completed": 0, "hardcopy": false }));
+            if let (Some(dst), Some(src)) = (
+                base.as_object_mut(),
+                patch.get("practicals").and_then(|v| v.as_object()),
+            ) {
+                for (k, v) in src {
+                    dst.insert(k.clone(), v.clone());
+                }
             }
             base
         } else {
-            existing.get("practicals").cloned().unwrap_or_else(|| json!({ "total": 10, "completed": 0, "hardcopy": false }))
+            existing
+                .get("practicals")
+                .cloned()
+                .unwrap_or_else(|| json!({ "total": 10, "completed": 0, "hardcopy": false }))
         };
         let assignments = if patch.get("assignments").is_some() {
-            let mut base = existing.get("assignments").cloned().unwrap_or_else(|| json!({ "total": 4, "completed": 0, "hardcopy": false }));
-            if let (Some(dst), Some(src)) = (base.as_object_mut(), patch.get("assignments").and_then(|v| v.as_object())) {
-                for (k, v) in src { dst.insert(k.clone(), v.clone()); }
+            let mut base = existing
+                .get("assignments")
+                .cloned()
+                .unwrap_or_else(|| json!({ "total": 4, "completed": 0, "hardcopy": false }));
+            if let (Some(dst), Some(src)) = (
+                base.as_object_mut(),
+                patch.get("assignments").and_then(|v| v.as_object()),
+            ) {
+                for (k, v) in src {
+                    dst.insert(k.clone(), v.clone());
+                }
             }
             base
         } else {
-            existing.get("assignments").cloned().unwrap_or_else(|| json!({ "total": 4, "completed": 0, "hardcopy": false }))
+            existing
+                .get("assignments")
+                .cloned()
+                .unwrap_or_else(|| json!({ "total": 4, "completed": 0, "hardcopy": false }))
         };
 
         let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
-        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(|e| e.to_string())?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| e.to_string())?;
         tx.execute(
             r#"
             UPDATE subjects
@@ -1166,9 +1310,15 @@ impl WorkspaceDb {
             ],
         )
         .map_err(|e| e.to_string())?;
-        let _ = tx.execute("UPDATE timetable_slots SET subject_name = ?1 WHERE subject_id = ?2", params![name, subject_id]);
+        let _ = tx.execute(
+            "UPDATE timetable_slots SET subject_name = ?1 WHERE subject_id = ?2",
+            params![name, subject_id],
+        );
         let _ = tx.execute("UPDATE timetable_slots SET classroom = '' WHERE subject_id = ?1 AND slot_type = 'class'", params![subject_id]);
-        let _ = tx.execute("UPDATE attendance_logs SET subject_name = ?1 WHERE subject_id = ?2", params![name, subject_id]);
+        let _ = tx.execute(
+            "UPDATE attendance_logs SET subject_name = ?1 WHERE subject_id = ?2",
+            params![name, subject_id],
+        );
         tx.commit().map_err(|e| e.to_string())?;
         drop(conn);
 
@@ -1178,9 +1328,16 @@ impl WorkspaceDb {
 
     pub fn delete_subject(&self, subject_id: &str) -> Result<bool, String> {
         let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
-        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(|e| e.to_string())?;
-        let deleted = tx.execute("DELETE FROM subjects WHERE id = ?1", params![subject_id]).map_err(|e| e.to_string())?;
-        let _ = tx.execute("DELETE FROM timetable_slots WHERE subject_id = ?1", params![subject_id]);
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| e.to_string())?;
+        let deleted = tx
+            .execute("DELETE FROM subjects WHERE id = ?1", params![subject_id])
+            .map_err(|e| e.to_string())?;
+        let _ = tx.execute(
+            "DELETE FROM timetable_slots WHERE subject_id = ?1",
+            params![subject_id],
+        );
         if deleted > 0 {
             Self::record_tombstone_tx(&tx, "subject", subject_id);
         }
@@ -1200,10 +1357,16 @@ impl WorkspaceDb {
     ) -> Result<Value, String> {
         let status = normalize_status(status_raw);
         let clean_date = if date.len() >= 10 { &date[..10] } else { date };
-        let clean_type = if log_type.trim().is_empty() { "Lecture" } else { log_type.trim() };
+        let clean_type = if log_type.trim().is_empty() {
+            "Lecture"
+        } else {
+            log_type.trim()
+        };
 
         let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
-        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(|e| e.to_string())?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| e.to_string())?;
 
         let (sub_name, sub_sem, cur_att, cur_tot, cur_med): (String, i64, i64, i64, i64) = tx
             .query_row(
@@ -1260,7 +1423,11 @@ impl WorkspaceDb {
             (new_id, next_att, next_tot, next_med)
         };
 
-        Self::append_log_tx(&tx, "Attendance Marked", &format!("{} marked {} on {}", sub_name, status, clean_date));
+        Self::append_log_tx(
+            &tx,
+            "Attendance Marked",
+            &format!("{} marked {} on {}", sub_name, status, clean_date),
+        );
         tx.commit().map_err(|e| e.to_string())?;
 
         Ok(json!({
@@ -1298,7 +1465,9 @@ impl WorkspaceDb {
     ) -> Result<Value, String> {
         let status = normalize_status(status_raw);
         let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
-        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(|e| e.to_string())?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| e.to_string())?;
         let (sid, sname, old_status, old_date, old_notes, old_sub_by, ltype, sem): (String, String, String, String, String, String, String, i64) = tx
             .query_row(
                 "SELECT subject_id, subject_name, status, date, notes, substituted_by, log_type, semester FROM attendance_logs WHERE id = ?1",
@@ -1309,9 +1478,15 @@ impl WorkspaceDb {
         let (oa, ot, om) = status_deltas(&old_status);
         let (na, nt, nm) = status_deltas(status);
         let (cur_att, cur_tot, cur_med): (i64, i64, i64) = tx
-            .query_row("SELECT attended, total, medical_leave_count FROM subjects WHERE id = ?1", params![sid], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .query_row(
+                "SELECT attended, total, medical_leave_count FROM subjects WHERE id = ?1",
+                params![sid],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
             .unwrap_or((0, 0, 0));
-        let next_date = date.map(|d| if d.len() >= 10 { &d[..10] } else { d }).unwrap_or(&old_date);
+        let next_date = date
+            .map(|d| if d.len() >= 10 { &d[..10] } else { d })
+            .unwrap_or(&old_date);
         let next_notes = notes.unwrap_or(&old_notes);
         let next_sub_by = if status == "substituted" {
             substituted_by.unwrap_or(&old_sub_by)
@@ -1320,7 +1495,12 @@ impl WorkspaceDb {
         };
         tx.execute(
             "UPDATE subjects SET attended = ?1, total = ?2, medical_leave_count = ?3 WHERE id = ?4",
-            params![(cur_att - oa + na).max(0), (cur_tot - ot + nt).max(0), (cur_med - om + nm).max(0), sid],
+            params![
+                (cur_att - oa + na).max(0),
+                (cur_tot - ot + nt).max(0),
+                (cur_med - om + nm).max(0),
+                sid
+            ],
         )
         .map_err(|e| e.to_string())?;
         tx.execute(
@@ -1328,9 +1508,15 @@ impl WorkspaceDb {
             params![status, next_notes, next_date, next_sub_by, now_iso(), log_id],
         )
         .map_err(|e| e.to_string())?;
-        Self::append_log_tx(&tx, "Attendance Edited", &format!("{} updated to {} on {}", sname, status, next_date));
+        Self::append_log_tx(
+            &tx,
+            "Attendance Edited",
+            &format!("{} updated to {} on {}", sname, status, next_date),
+        );
         tx.commit().map_err(|e| e.to_string())?;
-        Ok(json!({ "id": log_id, "subject_id": sid, "subject_name": sname, "date": next_date, "status": status, "type": ltype, "notes": next_notes, "substituted_by": next_sub_by, "semester": sem }))
+        Ok(
+            json!({ "id": log_id, "subject_id": sid, "subject_name": sname, "date": next_date, "status": status, "type": ltype, "notes": next_notes, "substituted_by": next_sub_by, "semester": sem }),
+        )
     }
 
     /// Atomic single-transaction batch attendance logger (All Present / All Absent / Holiday / Medical).
@@ -1346,7 +1532,9 @@ impl WorkspaceDb {
         let clean_date = if date.len() >= 10 { &date[..10] } else { date };
         let ts = now_iso();
         let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
-        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(|e| e.to_string())?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| e.to_string())?;
         let mut created_logs = Vec::with_capacity(items.len());
 
         for item in items {
@@ -1354,8 +1542,16 @@ impl WorkspaceDb {
             if sid.is_empty() {
                 continue;
             }
-            let raw_type = val_to_string(item.get("type").or_else(|| item.get("log_type")).or_else(|| item.get("attendance_type")));
-            let clean_type = if raw_type.trim().is_empty() { "Lecture".to_string() } else { raw_type.trim().to_string() };
+            let raw_type = val_to_string(
+                item.get("type")
+                    .or_else(|| item.get("log_type"))
+                    .or_else(|| item.get("attendance_type")),
+            );
+            let clean_type = if raw_type.trim().is_empty() {
+                "Lecture".to_string()
+            } else {
+                raw_type.trim().to_string()
+            };
 
             let sub_row: Option<(String, i64, i64, i64, i64)> = tx
                 .query_row(
@@ -1426,7 +1622,12 @@ impl WorkspaceDb {
             Self::append_log_tx(
                 &tx,
                 "Bulk Attendance",
-                &format!("Marked {} class(es) {} on {}", created_logs.len(), status, clean_date),
+                &format!(
+                    "Marked {} class(es) {} on {}",
+                    created_logs.len(),
+                    status,
+                    clean_date
+                ),
             );
         }
         tx.commit().map_err(|e| e.to_string())?;
@@ -1436,7 +1637,9 @@ impl WorkspaceDb {
     /// Atomic single-transaction batch attendance deletion ("Unmark All" on a date).
     pub fn delete_attendance_batch(&self, log_ids: &[String]) -> Result<Value, String> {
         let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
-        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(|e| e.to_string())?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| e.to_string())?;
         let mut deleted_count = 0usize;
 
         for log_id in log_ids {
@@ -1457,16 +1660,29 @@ impl WorkspaceDb {
                 params![oa, ot, om, sid],
             )
             .map_err(|e| e.to_string())?;
-            tx.execute("DELETE FROM attendance_logs WHERE id = ?1", params![log_id]).map_err(|e| e.to_string())?;
+            tx.execute("DELETE FROM attendance_logs WHERE id = ?1", params![log_id])
+                .map_err(|e| e.to_string())?;
             let clean_date = if date.len() >= 10 { &date[..10] } else { &date };
-            let clean_type = if ltype.trim().is_empty() { "lecture".to_string() } else { ltype.trim().to_lowercase() };
+            let clean_type = if ltype.trim().is_empty() {
+                "lecture".to_string()
+            } else {
+                ltype.trim().to_lowercase()
+            };
             Self::record_tombstone_tx(&tx, "attendance_log", log_id);
-            Self::record_tombstone_tx(&tx, "attendance_log", &format!("{}|{}|{}", sid, clean_date, clean_type));
+            Self::record_tombstone_tx(
+                &tx,
+                "attendance_log",
+                &format!("{}|{}|{}", sid, clean_date, clean_type),
+            );
             deleted_count += 1;
         }
 
         if deleted_count > 0 {
-            Self::append_log_tx(&tx, "Attendance Cleared", &format!("Cleared {} attendance record(s)", deleted_count));
+            Self::append_log_tx(
+                &tx,
+                "Attendance Cleared",
+                &format!("Cleared {} attendance record(s)", deleted_count),
+            );
         }
         tx.commit().map_err(|e| e.to_string())?;
         Ok(json!({ "deleted_count": deleted_count }))
@@ -1494,12 +1710,15 @@ impl WorkspaceDb {
                 }))
             })
             .map_err(|e| e.to_string())?;
-        rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())
     }
 
     pub fn delete_attendance(&self, log_id: &str) -> Result<bool, String> {
         let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
-        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(|e| e.to_string())?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| e.to_string())?;
         let row: Option<(String, String, String, String)> = tx
             .query_row(
                 "SELECT subject_id, status, date, log_type FROM attendance_logs WHERE id = ?1",
@@ -1517,16 +1736,30 @@ impl WorkspaceDb {
             params![oa, ot, om, sid],
         )
         .map_err(|e| e.to_string())?;
-        tx.execute("DELETE FROM attendance_logs WHERE id = ?1", params![log_id]).map_err(|e| e.to_string())?;
+        tx.execute("DELETE FROM attendance_logs WHERE id = ?1", params![log_id])
+            .map_err(|e| e.to_string())?;
         let clean_date = if date.len() >= 10 { &date[..10] } else { &date };
-        let clean_type = if ltype.trim().is_empty() { "lecture".to_string() } else { ltype.trim().to_lowercase() };
+        let clean_type = if ltype.trim().is_empty() {
+            "lecture".to_string()
+        } else {
+            ltype.trim().to_lowercase()
+        };
         Self::record_tombstone_tx(&tx, "attendance_log", log_id);
-        Self::record_tombstone_tx(&tx, "attendance_log", &format!("{}|{}|{}", sid, clean_date, clean_type));
+        Self::record_tombstone_tx(
+            &tx,
+            "attendance_log",
+            &format!("{}|{}|{}", sid, clean_date, clean_type),
+        );
         tx.commit().map_err(|e| e.to_string())?;
         Ok(true)
     }
 
-    pub fn get_calendar_data(&self, year: i32, month: u32, semester: Option<i64>) -> Result<Vec<Value>, String> {
+    pub fn get_calendar_data(
+        &self,
+        year: i32,
+        month: u32,
+        semester: Option<i64>,
+    ) -> Result<Vec<Value>, String> {
         let prefix = format!("{:04}-{:02}-%", year, month);
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
         let map_row = |r: &rusqlite::Row<'_>| -> rusqlite::Result<Value> {
@@ -1548,18 +1781,28 @@ impl WorkspaceDb {
             let mut stmt = conn
                 .prepare("SELECT id, subject_id, subject_name, date, status, log_type, notes, semester, substituted_by, timestamp FROM attendance_logs WHERE date LIKE ?1 AND semester = ?2 ORDER BY date ASC, timestamp ASC")
                 .map_err(|e| e.to_string())?;
-            let rows = stmt.query_map(params![prefix, sem], map_row).map_err(|e| e.to_string())?;
-            rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+            let rows = stmt
+                .query_map(params![prefix, sem], map_row)
+                .map_err(|e| e.to_string())?;
+            rows.collect::<Result<Vec<_>, _>>()
+                .map_err(|e| e.to_string())
         } else {
             let mut stmt = conn
                 .prepare("SELECT id, subject_id, subject_name, date, status, log_type, notes, semester, substituted_by, timestamp FROM attendance_logs WHERE date LIKE ?1 ORDER BY date ASC, timestamp ASC")
                 .map_err(|e| e.to_string())?;
-            let rows = stmt.query_map(params![prefix], map_row).map_err(|e| e.to_string())?;
-            rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+            let rows = stmt
+                .query_map(params![prefix], map_row)
+                .map_err(|e| e.to_string())?;
+            rows.collect::<Result<Vec<_>, _>>()
+                .map_err(|e| e.to_string())
         }
     }
 
-    pub fn get_logs_for_date(&self, date: &str, semester: Option<i64>) -> Result<Vec<Value>, String> {
+    pub fn get_logs_for_date(
+        &self,
+        date: &str,
+        semester: Option<i64>,
+    ) -> Result<Vec<Value>, String> {
         let clean = if date.len() >= 10 { &date[..10] } else { date };
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
         let map_row = |r: &rusqlite::Row<'_>| -> rusqlite::Result<Value> {
@@ -1581,14 +1824,20 @@ impl WorkspaceDb {
             let mut stmt = conn
                 .prepare("SELECT id, subject_id, subject_name, date, status, log_type, notes, semester, substituted_by, timestamp FROM attendance_logs WHERE date = ?1 AND semester = ?2 ORDER BY timestamp ASC")
                 .map_err(|e| e.to_string())?;
-            let rows = stmt.query_map(params![clean, sem], map_row).map_err(|e| e.to_string())?;
-            rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+            let rows = stmt
+                .query_map(params![clean, sem], map_row)
+                .map_err(|e| e.to_string())?;
+            rows.collect::<Result<Vec<_>, _>>()
+                .map_err(|e| e.to_string())
         } else {
             let mut stmt = conn
                 .prepare("SELECT id, subject_id, subject_name, date, status, log_type, notes, semester, substituted_by, timestamp FROM attendance_logs WHERE date = ?1 ORDER BY timestamp ASC")
                 .map_err(|e| e.to_string())?;
-            let rows = stmt.query_map(params![clean], map_row).map_err(|e| e.to_string())?;
-            rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+            let rows = stmt
+                .query_map(params![clean], map_row)
+                .map_err(|e| e.to_string())?;
+            rows.collect::<Result<Vec<_>, _>>()
+                .map_err(|e| e.to_string())
         }
     }
 
@@ -1636,7 +1885,10 @@ impl WorkspaceDb {
                     val_to_string(l.get("subject_id")) == sid
                         && val_to_string(l.get("type")).eq_ignore_ascii_case(&att_type)
                 })
-                .or_else(|| logs.iter().find(|l| val_to_string(l.get("subject_id")) == sid));
+                .or_else(|| {
+                    logs.iter()
+                        .find(|l| val_to_string(l.get("subject_id")) == sid)
+                });
 
             out.push(json!({
                 "id": slot.get("id").cloned().unwrap_or(json!("")),
@@ -1713,10 +1965,15 @@ impl WorkspaceDb {
     pub fn get_timetable(&self, semester: i64) -> Result<Value, String> {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
         let periods_row: Option<(String, String)> = conn
-            .query_row("SELECT periods_json, updated_at FROM timetable_periods WHERE semester = ?1", params![semester], |r| Ok((r.get(0)?, r.get(1)?)))
+            .query_row(
+                "SELECT periods_json, updated_at FROM timetable_periods WHERE semester = ?1",
+                params![semester],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
             .optional()
             .map_err(|e| e.to_string())?;
-        let (periods_str, periods_updated_at) = periods_row.unwrap_or_else(|| (default_periods_json(), String::new()));
+        let (periods_str, periods_updated_at) =
+            periods_row.unwrap_or_else(|| (default_periods_json(), String::new()));
         let periods: Value = serde_json::from_str(&periods_str).unwrap_or_else(|_| json!([]));
 
         let mut stmt = conn
@@ -1733,7 +1990,14 @@ impl WorkspaceDb {
             )
             .map_err(|e| e.to_string())?;
         let mut schedule = serde_json::Map::new();
-        for d in ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] {
+        for d in [
+            "Monday",
+            "Tuesday",
+            "Wednesday",
+            "Thursday",
+            "Friday",
+            "Saturday",
+        ] {
             schedule.insert(d.to_string(), json!([]));
         }
         let rows = stmt
@@ -1764,11 +2028,17 @@ impl WorkspaceDb {
             })
             .map_err(|e| e.to_string())?;
         for row in rows.flatten() {
-            schedule.entry(row.0).or_insert_with(|| json!([])).as_array_mut().map(|a| a.push(row.1));
+            schedule
+                .entry(row.0)
+                .or_insert_with(|| json!([]))
+                .as_array_mut()
+                .map(|a| a.push(row.1));
         }
         for val in schedule.values_mut() {
             if let Some(arr) = val.as_array_mut() {
-                arr.sort_by_key(|slot| parse_time_to_minutes(&val_to_string(slot.get("start_time"))));
+                arr.sort_by_key(|slot| {
+                    parse_time_to_minutes(&val_to_string(slot.get("start_time")))
+                });
             }
         }
         Ok(json!({
@@ -1781,14 +2051,20 @@ impl WorkspaceDb {
 
     pub fn save_timetable_structure(&self, semester: i64, periods: &Value) -> Result<(), String> {
         let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
-        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(|e| e.to_string())?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| e.to_string())?;
         let p_str = serde_json::to_string(periods).map_err(|e| e.to_string())?;
         tx.execute(
             "INSERT OR REPLACE INTO timetable_periods (semester, periods_json, updated_at) VALUES (?1, ?2, ?3)",
             params![semester, p_str, now_iso()],
         )
         .map_err(|e| e.to_string())?;
-        Self::append_log_tx(&tx, "Timetable Structure", &format!("Updated periods for Sem {}", semester));
+        Self::append_log_tx(
+            &tx,
+            "Timetable Structure",
+            &format!("Updated periods for Sem {}", semester),
+        );
         tx.commit().map_err(|e| e.to_string())?;
         Ok(())
     }
@@ -1801,10 +2077,18 @@ impl WorkspaceDb {
         let subs = self.get_subjects(Some(semester))?;
         let sub_by_id: HashMap<String, &Value> = subs
             .iter()
-            .filter_map(|s| s.get("id").and_then(|v| v.as_str()).map(|id| (id.to_string(), s)))
+            .filter_map(|s| {
+                s.get("id")
+                    .and_then(|v| v.as_str())
+                    .map(|id| (id.to_string(), s))
+            })
             .collect();
 
-        let periods_raw = tt.get("periods").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+        let periods_raw = tt
+            .get("periods")
+            .and_then(|v| v.as_array())
+            .cloned()
+            .unwrap_or_default();
         let periods_compact: Vec<Value> = periods_raw
             .iter()
             .map(|p| {
@@ -1819,7 +2103,14 @@ impl WorkspaceDb {
         // Build deduplicated subject dictionary: [name, code, room, credits, isPractical(0|1)]
         let mut dict: Vec<Value> = Vec::new();
         let mut dict_index: HashMap<String, usize> = HashMap::new();
-        let days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+        let days = [
+            "Monday",
+            "Tuesday",
+            "Wednesday",
+            "Thursday",
+            "Friday",
+            "Saturday",
+        ];
         let mut slot_tuples: Vec<Value> = Vec::new();
 
         if let Some(sched) = tt.get("schedule").and_then(|v| v.as_object()) {
@@ -1835,14 +2126,16 @@ impl WorkspaceDb {
                         "custom" => "u",
                         _ => "c",
                     };
-                    let start = val_to_string(slot.get("start_time").or_else(|| slot.get("startTime")));
+                    let start =
+                        val_to_string(slot.get("start_time").or_else(|| slot.get("startTime")));
                     let end = val_to_string(slot.get("end_time").or_else(|| slot.get("endTime")));
                     let room = val_to_string(slot.get("classroom"));
                     let label = val_to_string(slot.get("label"));
                     let sid = val_to_string(slot.get("subject_id"));
                     let sname = val_to_string(slot.get("subject_name"));
 
-                    let sub_idx: i64 = if type_code == "c" && (!sid.is_empty() || !sname.is_empty()) {
+                    let sub_idx: i64 = if type_code == "c" && (!sid.is_empty() || !sname.is_empty())
+                    {
                         let key = if !sid.is_empty() {
                             format!("id:{}", sid)
                         } else {
@@ -1857,16 +2150,27 @@ impl WorkspaceDb {
                                 .map(|m| val_to_string(m.get("name")))
                                 .filter(|s| !s.is_empty())
                                 .unwrap_or_else(|| sname.clone());
-                            let code = meta.map(|m| val_to_string(m.get("code"))).unwrap_or_default();
+                            let code = meta
+                                .map(|m| val_to_string(m.get("code")))
+                                .unwrap_or_default();
                             let sub_room = meta
                                 .map(|m| val_to_string(m.get("classroom")))
                                 .filter(|s| !s.is_empty())
                                 .unwrap_or_else(|| room.clone());
-                            let credits = meta.map(|m| val_to_i64(m.get("credits"), 3)).unwrap_or(3);
+                            let credits =
+                                meta.map(|m| val_to_i64(m.get("credits"), 3)).unwrap_or(3);
                             let is_prac = meta
-                                .map(|m| val_to_string(m.get("type")).eq_ignore_ascii_case("practical"))
+                                .map(|m| {
+                                    val_to_string(m.get("type")).eq_ignore_ascii_case("practical")
+                                })
                                 .unwrap_or(false);
-                            dict.push(json!([final_name, code, sub_room, credits, if is_prac { 1 } else { 0 }]));
+                            dict.push(json!([
+                                final_name,
+                                code,
+                                sub_room,
+                                credits,
+                                if is_prac { 1 } else { 0 }
+                            ]));
                             dict_index.insert(key, idx);
                             idx as i64
                         }
@@ -1885,12 +2189,18 @@ impl WorkspaceDb {
                         String::new()
                     };
                     if let Some(pi) = matched_pi {
-                        if type_code == "c" && sub_idx >= 0 && label.is_empty() && (room.is_empty() || room == sub_default_room) {
+                        if type_code == "c"
+                            && sub_idx >= 0
+                            && label.is_empty()
+                            && (room.is_empty() || room == sub_default_room)
+                        {
                             slot_tuples.push(json!([day_idx, pi, sub_idx]));
                             continue;
                         }
                     }
-                    slot_tuples.push(json!([day_idx, start, end, sub_idx, type_code, room, label]));
+                    slot_tuples.push(json!([
+                        day_idx, start, end, sub_idx, type_code, room, label
+                    ]));
                 }
             }
         }
@@ -1909,11 +2219,20 @@ impl WorkspaceDb {
     /// courses so every imported slot works immediately for 1-tap attendance & alerts!
     pub fn import_timetable_qr_v2(&self, semester: i64, payload: &str) -> Result<Value, String> {
         let trimmed = payload.trim();
-        let days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+        let days = [
+            "Monday",
+            "Tuesday",
+            "Wednesday",
+            "Thursday",
+            "Friday",
+            "Saturday",
+        ];
         let ts = now_iso();
 
         let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
-        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(|e| e.to_string())?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| e.to_string())?;
 
         // Load existing subjects for this semester to match by ID, canonical code, or normalized name
         let mut by_id: HashMap<String, (String, String, String)> = HashMap::new();
@@ -1938,7 +2257,9 @@ impl WorkspaceDb {
                 let nk = normalize_lookup_key(&name);
                 by_id.insert(id.clone(), (id.clone(), name.clone(), room.clone()));
                 if !ck.is_empty() {
-                    by_code.entry(ck).or_insert((id.clone(), name.clone(), room.clone()));
+                    by_code
+                        .entry(ck)
+                        .or_insert((id.clone(), name.clone(), room.clone()));
                 }
                 if !nk.is_empty() {
                     by_name.entry(nk).or_insert((id, name, room));
@@ -1951,7 +2272,13 @@ impl WorkspaceDb {
         let mut slots_imported = 0usize;
         let mut periods_imported = 0usize;
 
-        let mut ensure_subject = |orig_id: &str, name: &str, code: &str, room: &str, credits: i64, is_prac: bool| -> Result<(String, String, String), String> {
+        let mut ensure_subject = |orig_id: &str,
+                                  name: &str,
+                                  code: &str,
+                                  room: &str,
+                                  credits: i64,
+                                  is_prac: bool|
+         -> Result<(String, String, String), String> {
             if !orig_id.is_empty() {
                 if let Some(hit) = by_id.get(orig_id).cloned() {
                     subjects_linked += 1;
@@ -1972,10 +2299,18 @@ impl WorkspaceDb {
                     return Ok(hit);
                 }
             }
-            let clean_name = if name.trim().is_empty() { "Imported Course".to_string() } else { name.trim().to_string() };
+            let clean_name = if name.trim().is_empty() {
+                "Imported Course".to_string()
+            } else {
+                name.trim().to_string()
+            };
             let new_id = Uuid::new_v4().to_string();
             let stype = if is_prac { "practical" } else { "theory" };
-            let cats = if is_prac { "[\"Practical\"]" } else { "[\"Theory\"]" };
+            let cats = if is_prac {
+                "[\"Practical\"]"
+            } else {
+                "[\"Theory\"]"
+            };
             tx.execute(
                 "INSERT INTO subjects (id, name, code, professor, classroom, semester, subject_type, categories_json, credits, attended, total, medical_leave_count, target, syllabus, created_at, updated_at) VALUES (?1,?2,?3,'',?4,?5,?6,?7,?8,0,0,0,75,'',?9,?9)",
                 params![new_id, clean_name, code.trim(), room.trim(), semester, stype, cats, credits.clamp(0, 12), ts],
@@ -1983,8 +2318,12 @@ impl WorkspaceDb {
             .map_err(|e| e.to_string())?;
             let entry = (new_id.clone(), clean_name.clone(), room.trim().to_string());
             by_id.insert(new_id, entry.clone());
-            if !ck.is_empty() { by_code.insert(ck, entry.clone()); }
-            if !nk.is_empty() { by_name.insert(nk, entry.clone()); }
+            if !ck.is_empty() {
+                by_code.insert(ck, entry.clone());
+            }
+            if !nk.is_empty() {
+                by_name.insert(nk, entry.clone());
+            }
             subjects_created += 1;
             Ok(entry)
         };
@@ -2000,8 +2339,14 @@ impl WorkspaceDb {
                     let pname = val_to_string(p.get(0));
                     let pstart = val_to_string(p.get(1));
                     let pend = val_to_string(p.get(2));
-                    if pstart.is_empty() || pend.is_empty() { continue; }
-                    let final_pname = if pname.is_empty() { format!("Period {}", idx + 1) } else { pname };
+                    if pstart.is_empty() || pend.is_empty() {
+                        continue;
+                    }
+                    let final_pname = if pname.is_empty() {
+                        format!("Period {}", idx + 1)
+                    } else {
+                        pname
+                    };
                     period_defs.push((final_pname.clone(), pstart.clone(), pend.clone()));
                     full_periods.push(json!({
                         "id": format!("p{}", idx + 1),
@@ -2029,41 +2374,60 @@ impl WorkspaceDb {
                     let sroom = val_to_string(entry.get(2));
                     let scredits = val_to_i64(entry.get(3), 3);
                     let sprac = val_to_i64(entry.get(4), 0) != 0;
-                    resolved_subs.push(ensure_subject("", &sname, &scode, &sroom, scredits, sprac)?);
+                    resolved_subs
+                        .push(ensure_subject("", &sname, &scode, &sroom, scredits, sprac)?);
                 }
             }
 
             if let Some(t_arr) = root.get("t").and_then(|v| v.as_array()) {
                 for tuple in t_arr {
-                    let Some(arr) = tuple.as_array() else { continue };
-                    if arr.len() < 3 { continue; }
+                    let Some(arr) = tuple.as_array() else {
+                        continue;
+                    };
+                    if arr.len() < 3 {
+                        continue;
+                    }
                     let day_idx = val_to_i64(arr.first(), 0).clamp(0, 5) as usize;
                     let day_name = days[day_idx];
 
-                    let (start, end, sub_idx, stype, room, label) = if arr.len() == 3 && arr[1].is_number() {
-                        let pi = val_to_i64(arr.get(1), -1);
-                        let Some((_, ps, pe)) = (if pi >= 0 { period_defs.get(pi as usize) } else { None }) else {
-                            continue;
+                    let (start, end, sub_idx, stype, room, label) =
+                        if arr.len() == 3 && arr[1].is_number() {
+                            let pi = val_to_i64(arr.get(1), -1);
+                            let Some((_, ps, pe)) = (if pi >= 0 {
+                                period_defs.get(pi as usize)
+                            } else {
+                                None
+                            }) else {
+                                continue;
+                            };
+                            (
+                                ps.clone(),
+                                pe.clone(),
+                                val_to_i64(arr.get(2), -1),
+                                "class".to_string(),
+                                String::new(),
+                                String::new(),
+                            )
+                        } else {
+                            let tc = val_to_string(arr.get(4));
+                            let st = match tc.as_str() {
+                                "b" => "break",
+                                "f" => "free",
+                                "u" => "custom",
+                                _ => "class",
+                            };
+                            (
+                                val_to_string(arr.get(1)),
+                                val_to_string(arr.get(2)),
+                                val_to_i64(arr.get(3), -1),
+                                st.to_string(),
+                                val_to_string(arr.get(5)),
+                                val_to_string(arr.get(6)),
+                            )
                         };
-                        (ps.clone(), pe.clone(), val_to_i64(arr.get(2), -1), "class".to_string(), String::new(), String::new())
-                    } else {
-                        let tc = val_to_string(arr.get(4));
-                        let st = match tc.as_str() {
-                            "b" => "break",
-                            "f" => "free",
-                            "u" => "custom",
-                            _ => "class",
-                        };
-                        (
-                            val_to_string(arr.get(1)),
-                            val_to_string(arr.get(2)),
-                            val_to_i64(arr.get(3), -1),
-                            st.to_string(),
-                            val_to_string(arr.get(5)),
-                            val_to_string(arr.get(6)),
-                        )
-                    };
-                    if start.is_empty() || end.is_empty() { continue; }
+                    if start.is_empty() || end.is_empty() {
+                        continue;
+                    }
 
                     let (sid, sname, final_room) = if stype == "class" && sub_idx >= 0 {
                         if let Some((rid, rname, _rroom)) = resolved_subs.get(sub_idx as usize) {
@@ -2089,9 +2453,21 @@ impl WorkspaceDb {
             // Backward-compatible legacy QR v1 (`{"v":1,"slots":[...]}`)
             let legacy = sync::import_timetable_qr_string(trimmed)?;
             for slot in legacy {
-                let stype = if slot.slot_type.trim().is_empty() { "class".to_string() } else { slot.slot_type.trim().to_lowercase() };
-                let (sid, sname, room) = if stype == "class" && !slot.subject_name.trim().is_empty() {
-                    ensure_subject(&slot.subject_id, &slot.subject_name, "", &slot.room, 3, false)?
+                let stype = if slot.slot_type.trim().is_empty() {
+                    "class".to_string()
+                } else {
+                    slot.slot_type.trim().to_lowercase()
+                };
+                let (sid, sname, room) = if stype == "class" && !slot.subject_name.trim().is_empty()
+                {
+                    ensure_subject(
+                        &slot.subject_id,
+                        &slot.subject_name,
+                        "",
+                        &slot.room,
+                        3,
+                        false,
+                    )?
                 } else {
                     (String::new(), slot.subject_name.clone(), slot.room.clone())
                 };
@@ -2109,7 +2485,10 @@ impl WorkspaceDb {
         Self::append_log_tx(
             &tx,
             "Timetable QR Imported",
-            &format!("Sem {}: {} slots ({} courses linked, {} new)", semester, slots_imported, subjects_linked, subjects_created),
+            &format!(
+                "Sem {}: {} slots ({} courses linked, {} new)",
+                semester, slots_imported, subjects_linked, subjects_created
+            ),
         );
         tx.commit().map_err(|e| e.to_string())?;
 
@@ -2128,7 +2507,11 @@ impl WorkspaceDb {
         let sid = val_to_string(slot.get("subject_id").or_else(|| slot.get("subjectId")));
         let stype = {
             let t = val_to_string(slot.get("type")).to_lowercase();
-            if t.is_empty() { "class".to_string() } else { t }
+            if t.is_empty() {
+                "class".to_string()
+            } else {
+                t
+            }
         };
         let label = val_to_string(slot.get("label"));
         let mut room = val_to_string(slot.get("classroom"));
@@ -2143,11 +2526,17 @@ impl WorkspaceDb {
         }
         let id = {
             let g = val_to_string(slot.get("id").or_else(|| slot.get("_id")));
-            if g.is_empty() { Uuid::new_v4().to_string() } else { g }
+            if g.is_empty() {
+                Uuid::new_v4().to_string()
+            } else {
+                g
+            }
         };
         let ts = now_iso();
         let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
-        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(|e| e.to_string())?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| e.to_string())?;
         tx.execute("DELETE FROM timetable_slots WHERE semester = ?1 AND day = ?2 AND start_time = ?3 AND id != ?4", params![semester, day, start, id]).map_err(|e| e.to_string())?;
         tx.execute(
             "INSERT OR REPLACE INTO timetable_slots (id, semester, day, start_time, end_time, subject_id, subject_name, classroom, label, slot_type, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
@@ -2155,17 +2544,36 @@ impl WorkspaceDb {
         )
         .map_err(|e| e.to_string())?;
         tx.commit().map_err(|e| e.to_string())?;
-        Ok(json!({ "id": id, "day": day, "start_time": start, "end_time": end, "subject_id": sid, "subject_name": sname, "classroom": resolved_room, "label": label, "type": stype, "updated_at": ts }))
+        Ok(
+            json!({ "id": id, "day": day, "start_time": start, "end_time": end, "subject_id": sid, "subject_name": sname, "classroom": resolved_room, "label": label, "type": stype, "updated_at": ts }),
+        )
     }
 
-    pub fn delete_timetable_slot(&self, slot_id: &str, semester: i64, fallback_day: Option<&str>, fallback_start: Option<&str>) -> Result<bool, String> {
+    pub fn delete_timetable_slot(
+        &self,
+        slot_id: &str,
+        semester: i64,
+        fallback_day: Option<&str>,
+        fallback_start: Option<&str>,
+    ) -> Result<bool, String> {
         let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
-        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(|e| e.to_string())?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| e.to_string())?;
         let existing: Option<(String, i64, String, String)> = tx
-            .query_row("SELECT id, semester, day, start_time FROM timetable_slots WHERE id = ?1", params![slot_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+            .query_row(
+                "SELECT id, semester, day, start_time FROM timetable_slots WHERE id = ?1",
+                params![slot_id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
             .optional()
             .map_err(|e| e.to_string())?;
-        let mut deleted = tx.execute("DELETE FROM timetable_slots WHERE id = ?1", params![slot_id]).map_err(|e| e.to_string())?;
+        let mut deleted = tx
+            .execute(
+                "DELETE FROM timetable_slots WHERE id = ?1",
+                params![slot_id],
+            )
+            .map_err(|e| e.to_string())?;
         if deleted == 0 {
             if let (Some(d), Some(s)) = (fallback_day, fallback_start) {
                 deleted = tx.execute("DELETE FROM timetable_slots WHERE semester = ?1 AND day = ?2 AND start_time = ?3", params![semester, d, s]).map_err(|e| e.to_string())?;
@@ -2173,7 +2581,11 @@ impl WorkspaceDb {
         }
         if let Some((fid, fsem, fday, fstart)) = existing {
             Self::record_tombstone_tx(&tx, "timetable_slot", &fid);
-            Self::record_tombstone_tx(&tx, "timetable_slot", &format!("{}|{}|{}", fsem, fday, fstart.trim().to_lowercase()));
+            Self::record_tombstone_tx(
+                &tx,
+                "timetable_slot",
+                &format!("{}|{}|{}", fsem, fday, fstart.trim().to_lowercase()),
+            );
         } else if deleted > 0 {
             Self::record_tombstone_tx(&tx, "timetable_slot", slot_id);
         }
@@ -2181,23 +2593,38 @@ impl WorkspaceDb {
         Ok(deleted > 0)
     }
 
-    pub fn save_semester_results_batch(&self, enrollment_number: &str, student_info: &Value, semesters: &[Value], source: &str) -> Result<Value, String> {
+    pub fn save_semester_results_batch(
+        &self,
+        enrollment_number: &str,
+        student_info: &Value,
+        semesters: &[Value],
+        source: &str,
+    ) -> Result<Value, String> {
         let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
-        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(|e| e.to_string())?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| e.to_string())?;
         let dashboard_credits = load_dashboard_credit_rows(&tx);
         let mut prior_manual: HashMap<(i64, String), i64> = HashMap::new();
         if let Ok(mut stmt) = tx.prepare("SELECT semester, subjects_json FROM semester_results") {
-            if let Ok(rows) = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))) {
+            if let Ok(rows) =
+                stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))
+            {
                 for (snum, sjson) in rows.flatten() {
                     if let Ok(arr) = serde_json::from_str::<Vec<Value>>(&sjson) {
                         for item in arr {
                             if val_to_string(item.get("credit_source")) == "manual" {
-                                let (ck, _) = canonical_subject_code(&val_to_string(item.get("code")));
+                                let (ck, _) =
+                                    canonical_subject_code(&val_to_string(item.get("code")));
                                 let nk = normalize_lookup_key(&val_to_string(item.get("name")));
                                 let cr = val_to_i64(item.get("credits"), -1);
                                 if cr >= 0 {
-                                    if !ck.is_empty() { prior_manual.insert((snum, ck), cr); }
-                                    if !nk.is_empty() { prior_manual.insert((snum, nk), cr); }
+                                    if !ck.is_empty() {
+                                        prior_manual.insert((snum, ck), cr);
+                                    }
+                                    if !nk.is_empty() {
+                                        prior_manual.insert((snum, nk), cr);
+                                    }
                                 }
                             }
                         }
@@ -2210,12 +2637,22 @@ impl WorkspaceDb {
 
         for sem in semesters {
             let sem_num = val_to_i64(sem.get("semester_num").or_else(|| sem.get("semester")), 0);
-            if sem_num <= 0 { continue; }
+            if sem_num <= 0 {
+                continue;
+            }
             let sem_label = {
                 let s = val_to_string(sem.get("semester_label"));
-                if s.is_empty() { format!("Semester {}", sem_num) } else { s }
+                if s.is_empty() {
+                    format!("Semester {}", sem_num)
+                } else {
+                    s
+                }
             };
-            let subjects_raw = sem.get("subjects").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+            let subjects_raw = sem
+                .get("subjects")
+                .and_then(|v| v.as_array())
+                .cloned()
+                .unwrap_or_default();
             let mut normalized_subs = Vec::new();
             let mut total_credits = 0i64;
             let mut weighted_pts = 0.0f64;
@@ -2227,40 +2664,75 @@ impl WorkspaceDb {
                 let code = val_to_string(sub.get("code").or_else(|| sub.get("paper_code")));
                 let (ck, _) = canonical_subject_code(&code);
                 let nk = normalize_lookup_key(&name);
-                let manual_c = prior_manual.get(&(sem_num, ck)).or_else(|| prior_manual.get(&(sem_num, nk))).copied();
+                let manual_c = prior_manual
+                    .get(&(sem_num, ck))
+                    .or_else(|| prior_manual.get(&(sem_num, nk)))
+                    .copied();
                 let explicit_c = manual_c.or_else(|| {
                     sub.get("credits").and_then(|v| {
                         let p = val_to_i64(Some(v), -1);
-                        if p >= 0 { Some(p) } else { None }
+                        if p >= 0 {
+                            Some(p)
+                        } else {
+                            None
+                        }
                     })
                 });
                 let stored_src = if manual_c.is_some() {
                     "manual"
                 } else {
                     let ps = val_to_string(sub.get("credit_source"));
-                    if ps == "manual" { "manual" } else { "portal" }
+                    if ps == "manual" {
+                        "manual"
+                    } else {
+                        "portal"
+                    }
                 };
-                let (credits, credit_source, matched_subject_id) =
-                    resolve_subject_credits(&dashboard_credits, sem_num, &code, &name, explicit_c, stored_src);
+                let (credits, credit_source, matched_subject_id) = resolve_subject_credits(
+                    &dashboard_credits,
+                    sem_num,
+                    &code,
+                    &name,
+                    explicit_c,
+                    stored_src,
+                );
 
                 let internal_str = val_to_string(sub.get("internal"));
                 let external_str = val_to_string(sub.get("external"));
-                let is_pending = sub.get("is_pending").and_then(|v| v.as_bool()).unwrap_or(false);
+                let is_pending = sub
+                    .get("is_pending")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
                 let total_marks = if is_pending {
                     None
                 } else if let Some(tm) = sub.get("total_marks").and_then(|v| v.as_f64()) {
                     Some(tm)
                 } else {
-                    Some(internal_str.trim().parse::<f64>().unwrap_or(0.0) + external_str.trim().parse::<f64>().unwrap_or(0.0))
+                    Some(
+                        internal_str.trim().parse::<f64>().unwrap_or(0.0)
+                            + external_str.trim().parse::<f64>().unwrap_or(0.0),
+                    )
                 };
                 let max_marks = val_to_f64(sub.get("max_marks"), 100.0);
-                let pct = total_marks.map(|t| if max_marks > 0.0 { (t / max_marks) * 100.0 } else { t }).unwrap_or(0.0);
+                let pct = total_marks
+                    .map(|t| {
+                        if max_marks > 0.0 {
+                            (t / max_marks) * 100.0
+                        } else {
+                            t
+                        }
+                    })
+                    .unwrap_or(0.0);
                 let grade = if is_pending {
                     "-".to_string()
                 } else {
                     score_to_ipu_grade(pct).to_string()
                 };
-                let gp = if is_pending { 0 } else { ipu_grade_to_points(&grade) };
+                let gp = if is_pending {
+                    0
+                } else {
+                    ipu_grade_to_points(&grade)
+                };
                 if !is_pending {
                     if credits > 0 {
                         total_credits += credits;
@@ -2289,7 +2761,11 @@ impl WorkspaceDb {
                     "exam_session": sub.get("exam_session").cloned().unwrap_or(Value::Null)
                 }));
             }
-            let sgpa = if total_credits > 0 { ((weighted_pts / total_credits as f64) * 100.0).round() / 100.0 } else { 0.0 };
+            let sgpa = if total_credits > 0 {
+                ((weighted_pts / total_credits as f64) * 100.0).round() / 100.0
+            } else {
+                0.0
+            };
             tx.execute(
                 "INSERT OR REPLACE INTO semester_results (semester, enrollment_number, semester_label, sgpa, total_credits, total_marks, max_marks, subjects_json, student_info_json, source, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
                 params![sem_num, enrollment_number, sem_label, sgpa, total_credits, format!("{:.0}", sum_marks), format!("{:.0}", sum_max), serde_json::to_string(&normalized_subs).unwrap_or_else(|_| "[]".to_string()), info_str, source, ts],
@@ -2303,13 +2779,25 @@ impl WorkspaceDb {
                 .iter()
                 .filter_map(|s| {
                     let n = val_to_i64(s.get("semester_num").or_else(|| s.get("semester")), 0);
-                    if n > 0 { Some(n) } else { None }
+                    if n > 0 {
+                        Some(n)
+                    } else {
+                        None
+                    }
                 })
                 .max()
                 .unwrap_or(0);
             let name = val_to_string(info.get("name").or_else(|| info.get("stname")));
-            let inst = val_to_string(info.get("institution").or_else(|| info.get("institute")).or_else(|| info.get("iname")));
-            let prog = val_to_string(info.get("programme").or_else(|| info.get("program")).or_else(|| info.get("prgname")));
+            let inst = val_to_string(
+                info.get("institution")
+                    .or_else(|| info.get("institute"))
+                    .or_else(|| info.get("iname")),
+            );
+            let prog = val_to_string(
+                info.get("programme")
+                    .or_else(|| info.get("program"))
+                    .or_else(|| info.get("prgname")),
+            );
             let (parsed_course, parsed_branch) = split_programme_and_branch(&prog);
             let raw_batch = val_to_string(info.get("batch").or_else(|| info.get("byoa")));
             let adm = val_to_string(info.get("admission_year").or_else(|| info.get("yoa")));
@@ -2317,7 +2805,10 @@ impl WorkspaceDb {
             let enroll = if !enrollment_number.is_empty() {
                 enrollment_number.to_string()
             } else {
-                val_to_string(info.get("roll_no").or_else(|| info.get("enrollment_number")))
+                val_to_string(
+                    info.get("roll_no")
+                        .or_else(|| info.get("enrollment_number")),
+                )
             };
 
             let _ = tx.execute(
@@ -2343,23 +2834,37 @@ impl WorkspaceDb {
         self.get_results_analytics()
     }
 
-    pub fn update_result_subject_credit(&self, semester: i64, code: &str, name: &str, credits: i64) -> Result<Value, String> {
+    pub fn update_result_subject_credit(
+        &self,
+        semester: i64,
+        code: &str,
+        name: &str,
+        credits: i64,
+    ) -> Result<Value, String> {
         let clamped = credits.clamp(0, 12);
         let (target_ckey, _) = canonical_subject_code(code);
         let target_nkey = normalize_lookup_key(name);
         let ts = now_iso();
 
         let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
-        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(|e| e.to_string())?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| e.to_string())?;
         let subs_str: String = tx
-            .query_row("SELECT subjects_json FROM semester_results WHERE semester = ?1", params![semester], |r| r.get(0))
+            .query_row(
+                "SELECT subjects_json FROM semester_results WHERE semester = ?1",
+                params![semester],
+                |r| r.get(0),
+            )
             .map_err(|_| format!("Semester {} results not found", semester))?;
         let mut subs: Vec<Value> = serde_json::from_str(&subs_str).unwrap_or_default();
         let mut updated = false;
         for s in &mut subs {
             let (ck, _) = canonical_subject_code(&val_to_string(s.get("code")));
             let nk = normalize_lookup_key(&val_to_string(s.get("name")));
-            if (!target_ckey.is_empty() && ck == target_ckey) || (!target_nkey.is_empty() && nk == target_nkey) {
+            if (!target_ckey.is_empty() && ck == target_ckey)
+                || (!target_nkey.is_empty() && nk == target_nkey)
+            {
                 if let Some(obj) = s.as_object_mut() {
                     obj.insert("credits".to_string(), json!(clamped));
                     obj.insert("credit_source".to_string(), json!("manual"));
@@ -2372,23 +2877,36 @@ impl WorkspaceDb {
         }
         let dash_rows = load_dashboard_credit_rows(&tx);
         if let Some(matched) = find_matching_dashboard_subject(&dash_rows, semester, code, name) {
-            let _ = tx.execute("UPDATE subjects SET credits = ?1, updated_at = ?2 WHERE id = ?3", params![clamped, ts, matched.id]);
+            let _ = tx.execute(
+                "UPDATE subjects SET credits = ?1, updated_at = ?2 WHERE id = ?3",
+                params![clamped, ts, matched.id],
+            );
         }
         // Recompute persisted semester SGPA & total_credits so SQL exports stay exact
         let mut sem_credits = 0i64;
         let mut sem_wpts = 0.0f64;
         for s in &subs {
-            if s.get("is_pending").and_then(|v| v.as_bool()).unwrap_or(false) {
+            if s.get("is_pending")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false)
+            {
                 continue;
             }
             let c = val_to_i64(s.get("credits"), 0);
-            let gp = s.get("grade_point").and_then(|v| v.as_i64()).unwrap_or_else(|| ipu_grade_to_points(&val_to_string(s.get("grade"))) as i64);
+            let gp = s
+                .get("grade_point")
+                .and_then(|v| v.as_i64())
+                .unwrap_or_else(|| ipu_grade_to_points(&val_to_string(s.get("grade"))) as i64);
             if c > 0 {
                 sem_credits += c;
                 sem_wpts += (c as f64) * (gp as f64);
             }
         }
-        let recomputed_sgpa = if sem_credits > 0 { ((sem_wpts / sem_credits as f64) * 100.0).round() / 100.0 } else { 0.0 };
+        let recomputed_sgpa = if sem_credits > 0 {
+            ((sem_wpts / sem_credits as f64) * 100.0).round() / 100.0
+        } else {
+            0.0
+        };
         tx.execute(
             "UPDATE semester_results SET subjects_json = ?1, sgpa = ?2, total_credits = ?3, updated_at = ?4 WHERE semester = ?5",
             params![serde_json::to_string(&subs).map_err(|e| e.to_string())?, recomputed_sgpa, sem_credits, ts, semester],
@@ -2432,13 +2950,24 @@ impl WorkspaceDb {
         let mut credits_synced_count = 0usize;
 
         for row in rows {
-            let (sem, enroll, label, stored_sgpa, subs_str, info_str, upd) = row.map_err(|e| e.to_string())?;
-            if !enroll.is_empty() { enrollment = enroll; }
-            if last_updated.as_deref().map(|p| upd.as_str() > p).unwrap_or(true) { last_updated = Some(upd.clone()); }
+            let (sem, enroll, label, stored_sgpa, subs_str, info_str, upd) =
+                row.map_err(|e| e.to_string())?;
+            if !enroll.is_empty() {
+                enrollment = enroll;
+            }
+            if last_updated
+                .as_deref()
+                .map(|p| upd.as_str() > p)
+                .unwrap_or(true)
+            {
+                last_updated = Some(upd.clone());
+            }
             if let Ok(Value::Object(io)) = serde_json::from_str::<Value>(&info_str) {
                 for (k, v) in io {
                     let s = val_to_string(Some(&v));
-                    if !s.is_empty() && s != "---" { merged_info.insert(k, v); }
+                    if !s.is_empty() && s != "---" {
+                        merged_info.insert(k, v);
+                    }
                 }
             }
             let raw_subs: Vec<Value> = serde_json::from_str(&subs_str).unwrap_or_default();
@@ -2452,22 +2981,49 @@ impl WorkspaceDb {
                 total_subjects += 1;
                 let code = val_to_string(s.get("code"));
                 let name = val_to_string(s.get("name"));
-                let pending = s.get("is_pending").and_then(|v| v.as_bool()).unwrap_or(false);
+                let pending = s
+                    .get("is_pending")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
                 let prev_source = val_to_string(s.get("credit_source"));
                 let stored_c = if prev_source == "portal" || prev_source == "manual" {
                     let v = val_to_i64(s.get("credits"), -1);
-                    if v >= 0 { Some(v) } else { None }
+                    if v >= 0 {
+                        Some(v)
+                    } else {
+                        None
+                    }
                 } else {
                     None
                 };
-                let (live_credits, credit_source, matched_subject_id) =
-                    resolve_subject_credits(&dashboard_credits, sem, &code, &name, stored_c, &prev_source);
-                if credit_source == "dashboard" || credit_source == "manual" { credits_synced_count += 1; }
+                let (live_credits, credit_source, matched_subject_id) = resolve_subject_credits(
+                    &dashboard_credits,
+                    sem,
+                    &code,
+                    &name,
+                    stored_c,
+                    &prev_source,
+                );
+                if credit_source == "dashboard" || credit_source == "manual" {
+                    credits_synced_count += 1;
+                }
                 let total_m = s.get("total_marks").and_then(|v| v.as_f64());
                 let max_m = val_to_f64(s.get("max_marks"), 100.0);
-                let pct_100 = total_m.map(|t| if max_m > 0.0 { (t / max_m) * 100.0 } else { t }).unwrap_or(0.0);
-                let live_grade = if pending { "-".to_string() } else if total_m.is_some() { score_to_ipu_grade(pct_100).to_string() } else { val_to_string(s.get("grade")) };
-                let gp = if pending { 0 } else { ipu_grade_to_points(&live_grade) };
+                let pct_100 = total_m
+                    .map(|t| if max_m > 0.0 { (t / max_m) * 100.0 } else { t })
+                    .unwrap_or(0.0);
+                let live_grade = if pending {
+                    "-".to_string()
+                } else if total_m.is_some() {
+                    score_to_ipu_grade(pct_100).to_string()
+                } else {
+                    val_to_string(s.get("grade"))
+                };
+                let gp = if pending {
+                    0
+                } else {
+                    ipu_grade_to_points(&live_grade)
+                };
                 if !pending {
                     if !live_grade.is_empty() && live_grade != "-" {
                         *grade_dist.entry(live_grade.clone()).or_insert(0) += 1;
@@ -2490,16 +3046,41 @@ impl WorkspaceDb {
                         obj.remove("matched_subject_id");
                     }
                     obj.insert("grade".to_string(), json!(live_grade));
-                    obj.insert("grade_point".to_string(), if pending { Value::Null } else { json!(gp) });
-                    obj.insert("credit_points".to_string(), if pending { Value::Null } else { json!(live_credits * (gp as i64)) });
-                    obj.insert("percentage".to_string(), if pending { Value::Null } else { json!((pct_100 * 100.0).round() / 100.0) });
+                    obj.insert(
+                        "grade_point".to_string(),
+                        if pending { Value::Null } else { json!(gp) },
+                    );
+                    obj.insert(
+                        "credit_points".to_string(),
+                        if pending {
+                            Value::Null
+                        } else {
+                            json!(live_credits * (gp as i64))
+                        },
+                    );
+                    obj.insert(
+                        "percentage".to_string(),
+                        if pending {
+                            Value::Null
+                        } else {
+                            json!((pct_100 * 100.0).round() / 100.0)
+                        },
+                    );
                 }
                 live_subs.push(s);
             }
-            let sem_sgpa = if sem_credits > 0 { ((sem_weighted_pts / sem_credits as f64) * 100.0).round() / 100.0 } else { (stored_sgpa * 100.0).round() / 100.0 };
+            let sem_sgpa = if sem_credits > 0 {
+                ((sem_weighted_pts / sem_credits as f64) * 100.0).round() / 100.0
+            } else {
+                (stored_sgpa * 100.0).round() / 100.0
+            };
             cum_weighted_pts += sem_weighted_pts;
             cum_credits += sem_credits;
-            let running_cgpa = if cum_credits > 0 { ((cum_weighted_pts / cum_credits as f64) * 100.0).round() / 100.0 } else { sem_sgpa };
+            let running_cgpa = if cum_credits > 0 {
+                ((cum_weighted_pts / cum_credits as f64) * 100.0).round() / 100.0
+            } else {
+                sem_sgpa
+            };
             semesters.push(json!({
                 "semester": sem,
                 "semester_num": sem,
@@ -2556,8 +3137,16 @@ impl WorkspaceDb {
             put_if_missing(&mut merged_info, "batch", &p_batch);
             put_if_missing(&mut merged_info, "admission_year", &p_adm);
         }
-        let cgpa = if cum_credits > 0 { ((cum_weighted_pts / cum_credits as f64) * 100.0).round() / 100.0 } else { 0.0 };
-        let strength = if grand_max > 0.0 { ((grand_marks / grand_max) * 1000.0).round() / 10.0 } else { 0.0 };
+        let cgpa = if cum_credits > 0 {
+            ((cum_weighted_pts / cum_credits as f64) * 100.0).round() / 100.0
+        } else {
+            0.0
+        };
+        let strength = if grand_max > 0.0 {
+            ((grand_marks / grand_max) * 1000.0).round() / 10.0
+        } else {
+            0.0
+        };
         Ok(json!({
             "enrollment_number": enrollment,
             "student_info": Value::Object(merged_info),
@@ -2576,11 +3165,12 @@ impl WorkspaceDb {
     pub fn get_notes(&self) -> Result<Vec<Value>, String> {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
         let mut stmt = conn
-            .prepare("SELECT id, title, content, is_todo, todos_json, is_pinned, is_archived, color, category, created_at, updated_at FROM notes ORDER BY is_pinned DESC, updated_at DESC")
+            .prepare("SELECT id, title, content, is_todo, todos_json, is_pinned, is_archived, color, category, created_at, updated_at, archive_updated_at FROM notes ORDER BY is_pinned DESC, updated_at DESC")
             .map_err(|e| e.to_string())?;
         let rows = stmt
             .query_map([], |r| {
-                let todos: Value = serde_json::from_str(&r.get::<_, String>(4)?).unwrap_or_else(|_| json!([]));
+                let todos: Value =
+                    serde_json::from_str(&r.get::<_, String>(4)?).unwrap_or_else(|_| json!([]));
                 Ok(json!({
                     "id": r.get::<_, String>(0)?,
                     "title": r.get::<_, String>(1)?,
@@ -2592,55 +3182,144 @@ impl WorkspaceDb {
                     "color": r.get::<_, String>(7)?,
                     "category": r.get::<_, String>(8)?,
                     "created_at": r.get::<_, String>(9)?,
-                    "updated_at": r.get::<_, String>(10)?
+                    "updated_at": r.get::<_, String>(10)?,
+                    "archive_updated_at": r.get::<_, String>(11)?
                 }))
             })
             .map_err(|e| e.to_string())?;
-        rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())
     }
 
     pub fn save_note(&self, note: &Value) -> Result<Value, String> {
         let id = {
             let g = val_to_string(note.get("id"));
-            if g.is_empty() || g.starts_with("temp-") { Uuid::new_v4().to_string() } else { g }
+            if g.is_empty() || g.starts_with("temp-") {
+                Uuid::new_v4().to_string()
+            } else {
+                g
+            }
         };
         let ts = now_iso();
         let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
-        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(|e| e.to_string())?;
-        let existing: Option<String> = tx
-            .query_row("SELECT created_at FROM notes WHERE id = ?1", params![id], |r| r.get(0))
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| e.to_string())?;
+        let existing: Option<(String, i64, String)> = tx
+            .query_row(
+                "SELECT created_at, is_archived, archive_updated_at FROM notes WHERE id = ?1",
+                params![id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
             .optional()
             .map_err(|e| e.to_string())?;
         let title = val_to_string(note.get("title"));
-        let title = if title.trim().is_empty() { "Untitled Note".to_string() } else { title };
+        let title = if title.trim().is_empty() {
+            "Untitled Note".to_string()
+        } else {
+            title
+        };
         let content = val_to_string(note.get("content"));
-        let is_todo = if note.get("is_todo").and_then(|v| v.as_bool()).unwrap_or(false) { 1 } else { 0 };
-        let todos = note.get("todos").filter(|v| v.is_array()).cloned().unwrap_or_else(|| json!([]));
-        let is_pinned = if note.get("is_pinned").and_then(|v| v.as_bool()).unwrap_or(false) { 1 } else { 0 };
-        let is_archived = if note.get("is_archived").and_then(|v| v.as_bool()).unwrap_or(false) { 1 } else { 0 };
+        let is_todo = if note
+            .get("is_todo")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false)
+        {
+            1
+        } else {
+            0
+        };
+        let todos = note
+            .get("todos")
+            .filter(|v| v.is_array())
+            .cloned()
+            .unwrap_or_else(|| json!([]));
+        let is_pinned = if note
+            .get("is_pinned")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false)
+        {
+            1
+        } else {
+            0
+        };
+        let requested_is_archived = if note
+            .get("is_archived")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false)
+        {
+            1
+        } else {
+            0
+        };
+        let incoming_archive_updated_at = note
+            .get("archive_updated_at")
+            .and_then(Value::as_str)
+            .filter(|value| !value.trim().is_empty())
+            .map(str::to_owned);
+        let (is_archived, archive_updated_at) = if let Some(old) = existing.as_ref() {
+            match incoming_archive_updated_at {
+                Some(incoming) => {
+                    let order = sync::compare_timestamps(&incoming, &old.2);
+                    if order == std::cmp::Ordering::Less
+                        || (order == std::cmp::Ordering::Equal && requested_is_archived < old.1)
+                    {
+                        (old.1, old.2.clone())
+                    } else {
+                        (requested_is_archived, incoming)
+                    }
+                }
+                None if requested_is_archived != old.1 => (requested_is_archived, ts.clone()),
+                None => (
+                    old.1,
+                    if old.2.is_empty() {
+                        ts.clone()
+                    } else {
+                        old.2.clone()
+                    },
+                ),
+            }
+        } else {
+            (
+                requested_is_archived,
+                incoming_archive_updated_at.unwrap_or_else(|| ts.clone()),
+            )
+        };
         let color = val_to_string(note.get("color"));
         let category = val_to_string(note.get("category"));
-        let created_at = existing.unwrap_or_else(|| {
-            let g = val_to_string(note.get("created_at"));
-            if g.is_empty() { ts.clone() } else { g }
-        });
+        let created_at = existing
+            .as_ref()
+            .map(|old| old.0.clone())
+            .unwrap_or_else(|| {
+                let g = val_to_string(note.get("created_at"));
+                if g.is_empty() {
+                    ts.clone()
+                } else {
+                    g
+                }
+            });
         tx.execute(
-            "INSERT OR REPLACE INTO notes (id, title, content, is_todo, todos_json, is_pinned, is_archived, color, category, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
-            params![id, title, content, is_todo, serde_json::to_string(&todos).unwrap_or_else(|_| "[]".to_string()), is_pinned, is_archived, color, category, created_at, ts],
+            "INSERT OR REPLACE INTO notes (id, title, content, is_todo, todos_json, is_pinned, is_archived, color, category, created_at, updated_at, archive_updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+            params![id, title, content, is_todo, serde_json::to_string(&todos).unwrap_or_else(|_| "[]".to_string()), is_pinned, is_archived, color, category, created_at, ts, archive_updated_at],
         )
         .map_err(|e| e.to_string())?;
         tx.commit().map_err(|e| e.to_string())?;
         Ok(json!({
             "id": id, "title": title, "content": content, "is_todo": is_todo != 0,
             "todos": todos, "is_pinned": is_pinned != 0, "is_archived": is_archived != 0,
-            "color": color, "category": category, "created_at": created_at, "updated_at": ts
+            "color": color, "category": category, "created_at": created_at, "updated_at": ts,
+            "archive_updated_at": archive_updated_at
         }))
     }
 
     pub fn delete_note(&self, id: &str) -> Result<bool, String> {
         let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
-        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(|e| e.to_string())?;
-        let n = tx.execute("DELETE FROM notes WHERE id = ?1", params![id]).map_err(|e| e.to_string())?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| e.to_string())?;
+        let n = tx
+            .execute("DELETE FROM notes WHERE id = ?1", params![id])
+            .map_err(|e| e.to_string())?;
         if n > 0 {
             Self::record_tombstone_tx(&tx, "note", id);
         }
@@ -2671,35 +3350,60 @@ impl WorkspaceDb {
                 }))
             })
             .map_err(|e| e.to_string())?;
-        rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())
     }
 
     pub fn save_manual_course(&self, course: &Value) -> Result<Value, String> {
         let id = {
             let g = val_to_string(course.get("id").or_else(|| course.get("_id")));
-            if g.is_empty() { Uuid::new_v4().to_string() } else { g }
+            if g.is_empty() {
+                Uuid::new_v4().to_string()
+            } else {
+                g
+            }
         };
-        let title = val_to_string(course.get("title").or_else(|| course.get("name"))).trim().to_string();
+        let title = val_to_string(course.get("title").or_else(|| course.get("name")))
+            .trim()
+            .to_string();
         if title.is_empty() {
             return Err("Course title is required".to_string());
         }
         let platform = {
             let p = val_to_string(course.get("platform")).trim().to_lowercase();
-            if p.is_empty() { "custom".to_string() } else { p }
+            if p.is_empty() {
+                "custom".to_string()
+            } else {
+                p
+            }
         };
         let url = val_to_string(course.get("url")).trim().to_string();
         let progress = val_to_i64(course.get("progress"), 0).clamp(0, 100);
         let enrolled = {
-            let e = val_to_string(course.get("enrolledDate").or_else(|| course.get("enrolled_date")));
-            if e.is_empty() { Local::now().format("%Y-%m-%d").to_string() } else { e }
+            let e = val_to_string(
+                course
+                    .get("enrolledDate")
+                    .or_else(|| course.get("enrolled_date")),
+            );
+            if e.is_empty() {
+                Local::now().format("%Y-%m-%d").to_string()
+            } else {
+                e
+            }
         };
-        let target_date = val_to_string(course.get("targetCompletionDate").or_else(|| course.get("target_completion_date")));
+        let target_date = val_to_string(
+            course
+                .get("targetCompletionDate")
+                .or_else(|| course.get("target_completion_date")),
+        );
         let instructor = val_to_string(course.get("instructor"));
         let notes = val_to_string(course.get("notes"));
         let ts = now_iso();
 
         let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
-        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(|e| e.to_string())?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| e.to_string())?;
         tx.execute(
             "INSERT OR REPLACE INTO manual_courses (id, title, platform, url, progress, enrolled_date, target_completion_date, instructor, notes, updated_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
             params![id, title, platform, url, progress, enrolled, target_date, instructor, notes, ts],
@@ -2725,8 +3429,12 @@ impl WorkspaceDb {
 
     pub fn delete_manual_course(&self, id: &str) -> Result<bool, String> {
         let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
-        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(|e| e.to_string())?;
-        let n = tx.execute("DELETE FROM manual_courses WHERE id = ?1", params![id]).map_err(|e| e.to_string())?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| e.to_string())?;
+        let n = tx
+            .execute("DELETE FROM manual_courses WHERE id = ?1", params![id])
+            .map_err(|e| e.to_string())?;
         if n > 0 {
             Self::record_tombstone_tx(&tx, "manual_course", id);
             Self::append_log_tx(&tx, "Course Deleted", &format!("Removed course {}", id));
@@ -2751,7 +3459,8 @@ impl WorkspaceDb {
                 }))
             })
             .map_err(|e| e.to_string())?;
-        rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())
     }
 
     pub fn export_sync_snapshot(&self) -> Result<(String, String, Value), String> {
@@ -2817,7 +3526,14 @@ impl WorkspaceDb {
         let mut timetables = Vec::new();
         for sem in 1..=8 {
             let tt = self.get_timetable(sem)?;
-            let has_slots = tt.get("schedule").and_then(|s| s.as_object()).map(|m| m.values().any(|arr| arr.as_array().map(|a| !a.is_empty()).unwrap_or(false))).unwrap_or(false);
+            let has_slots = tt
+                .get("schedule")
+                .and_then(|s| s.as_object())
+                .map(|m| {
+                    m.values()
+                        .any(|arr| arr.as_array().map(|a| !a.is_empty()).unwrap_or(false))
+                })
+                .unwrap_or(false);
             if has_slots || sem == val_to_i64(profile.get("current_semester"), 1) {
                 timetables.push(tt);
             }
@@ -2843,7 +3559,13 @@ impl WorkspaceDb {
                 p.remove("updated_at");
                 p.remove("created_at");
             }
-            for k in ["semester_results", "notes", "subjects", "manual_courses", "attendance_logs"] {
+            for k in [
+                "semester_results",
+                "notes",
+                "subjects",
+                "manual_courses",
+                "attendance_logs",
+            ] {
                 if let Some(arr) = obj.get_mut(k).and_then(|v| v.as_array_mut()) {
                     for item in arr {
                         if let Some(m) = item.as_object_mut() {
@@ -2863,7 +3585,9 @@ impl WorkspaceDb {
                             for day_arr in sched.values_mut() {
                                 if let Some(slots) = day_arr.as_array_mut() {
                                     for slot in slots {
-                                        if let Some(sm) = slot.as_object_mut() { sm.remove("updated_at"); }
+                                        if let Some(sm) = slot.as_object_mut() {
+                                            sm.remove("updated_at");
+                                        }
                                     }
                                 }
                             }
@@ -2876,7 +3600,9 @@ impl WorkspaceDb {
         let mut hasher = Sha256::new();
         hasher.update(serialized.as_bytes());
         let hash = format!("{:x}", hasher.finalize());
-        let device_id = self.get_meta("device_id")?.unwrap_or_else(|| "android-default".to_string());
+        let device_id = self
+            .get_meta("device_id")?
+            .unwrap_or_else(|| "android-default".to_string());
 
         if let Some(obj) = data.as_object_mut() {
             obj.insert("device_id".to_string(), json!(device_id));
@@ -2897,22 +3623,38 @@ impl WorkspaceDb {
         let ts = now_iso();
 
         let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
-        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(|e| e.to_string())?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| e.to_string())?;
         tx.execute_batch(
             "DELETE FROM attendance_logs; DELETE FROM timetable_slots; DELETE FROM timetable_periods; DELETE FROM subjects; DELETE FROM manual_courses; DELETE FROM sync_tombstones;",
         )
         .map_err(|e| e.to_string())?;
-        if has_results { tx.execute("DELETE FROM semester_results", []).map_err(|e| e.to_string())?; }
-        if has_notes { tx.execute("DELETE FROM notes", []).map_err(|e| e.to_string())?; }
+        if has_results {
+            tx.execute("DELETE FROM semester_results", [])
+                .map_err(|e| e.to_string())?;
+        }
+        if has_notes {
+            tx.execute("DELETE FROM notes", [])
+                .map_err(|e| e.to_string())?;
+        }
 
         // 1. Profile & Safe UI Preferences (syncs attendance_threshold, warning_threshold, PFP & all identity fields!)
         let mut clean_prefs = serde_json::Map::new();
-        if let Some(up_arr) = data.get("user_preferences").or_else(|| data.get("user_preference")).and_then(|v| v.as_array()) {
+        if let Some(up_arr) = data
+            .get("user_preferences")
+            .or_else(|| data.get("user_preference"))
+            .and_then(|v| v.as_array())
+        {
             if let Some(first_pref) = up_arr.first() {
                 let inner = first_pref.get("preferences").unwrap_or(first_pref);
                 clean_prefs.extend(sanitize_ui_preferences(inner));
             }
-        } else if let Some(up_obj) = data.get("user_preferences").or_else(|| data.get("user_preference")).filter(|v| v.is_object()) {
+        } else if let Some(up_obj) = data
+            .get("user_preferences")
+            .or_else(|| data.get("user_preference"))
+            .filter(|v| v.is_object())
+        {
             let inner = up_obj.get("preferences").unwrap_or(up_obj);
             clean_prefs.extend(sanitize_ui_preferences(inner));
         }
@@ -2931,20 +3673,30 @@ impl WorkspaceDb {
         if let Some(prof) = prof_opt {
             let prof_upd = {
                 let g = val_to_string(prof.get("updated_at"));
-                if g.is_empty() { ts.clone() } else { g }
+                if g.is_empty() {
+                    ts.clone()
+                } else {
+                    g
+                }
             };
             let att_t = val_to_i64(
                 prof.get("attendance_threshold")
                     .or_else(|| prof.get("target_attendance"))
                     .or_else(|| clean_prefs.get("attendance_threshold"))
-                    .or_else(|| data.get("preferences").and_then(|p| p.get("attendance_threshold"))),
+                    .or_else(|| {
+                        data.get("preferences")
+                            .and_then(|p| p.get("attendance_threshold"))
+                    }),
                 75,
             )
             .clamp(1, 100);
             let warn_t = val_to_i64(
                 prof.get("warning_threshold")
                     .or_else(|| clean_prefs.get("warning_threshold"))
-                    .or_else(|| data.get("preferences").and_then(|p| p.get("warning_threshold"))),
+                    .or_else(|| {
+                        data.get("preferences")
+                            .and_then(|p| p.get("warning_threshold"))
+                    }),
                 76,
             )
             .clamp(1, 100);
@@ -2970,10 +3722,16 @@ impl WorkspaceDb {
                     val_to_string(prof.get("batch")),
                     val_to_string(prof.get("enrollment_number")),
                     val_to_string(prof.get("admission_year")),
-                    val_to_i64(prof.get("current_semester").or_else(|| prof.get("semester")), 1).clamp(1, 8),
+                    val_to_i64(
+                        prof.get("current_semester")
+                            .or_else(|| prof.get("semester")),
+                        1
+                    )
+                    .clamp(1, 8),
                     att_t,
                     warn_t,
-                    serde_json::to_string(&Value::Object(clean_prefs)).unwrap_or_else(|_| "{}".to_string()),
+                    serde_json::to_string(&Value::Object(clean_prefs))
+                        .unwrap_or_else(|_| "{}".to_string()),
                     prof_upd
                 ],
             )
@@ -2986,16 +3744,42 @@ impl WorkspaceDb {
         if let Some(subs) = data.get("subjects").and_then(|v| v.as_array()) {
             for s in subs {
                 let old_id = val_to_string(s.get("id").or_else(|| s.get("_id")));
-                let new_id = if old_id.is_empty() { Uuid::new_v4().to_string() } else { old_id.clone() };
-                if !old_id.is_empty() { id_map.insert(old_id, new_id.clone()); }
+                let new_id = if old_id.is_empty() {
+                    Uuid::new_v4().to_string()
+                } else {
+                    old_id.clone()
+                };
+                if !old_id.is_empty() {
+                    id_map.insert(old_id, new_id.clone());
+                }
                 let name = val_to_string(s.get("name"));
-                if name.trim().is_empty() { continue; }
-                let cats = s.get("categories").filter(|v| v.is_array()).cloned().unwrap_or_else(|| json!(["Theory"]));
+                if name.trim().is_empty() {
+                    continue;
+                }
+                let cats = s
+                    .get("categories")
+                    .filter(|v| v.is_array())
+                    .cloned()
+                    .unwrap_or_else(|| json!(["Theory"]));
                 let att = val_to_i64(s.get("attended"), 0).max(0);
                 let tot = val_to_i64(s.get("total"), 0).max(att);
                 let med = val_to_i64(s.get("medical_leave_count"), 0).max(0);
-                let sub_created = { let g = val_to_string(s.get("created_at")); if g.is_empty() { ts.clone() } else { g } };
-                let sub_updated = { let g = val_to_string(s.get("updated_at")); if g.is_empty() { ts.clone() } else { g } };
+                let sub_created = {
+                    let g = val_to_string(s.get("created_at"));
+                    if g.is_empty() {
+                        ts.clone()
+                    } else {
+                        g
+                    }
+                };
+                let sub_updated = {
+                    let g = val_to_string(s.get("updated_at"));
+                    if g.is_empty() {
+                        ts.clone()
+                    } else {
+                        g
+                    }
+                };
                 tx.execute(
                     "INSERT OR REPLACE INTO subjects (id, name, code, professor, classroom, semester, subject_type, categories_json, credits, attended, total, medical_leave_count, target, syllabus, practicals_json, assignments_json, created_at, updated_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18)",
                     params![
@@ -3024,18 +3808,53 @@ impl WorkspaceDb {
                 let raw_sid = val_to_string(l.get("subject_id").or_else(|| l.get("subjectId")));
                 let sid = id_map.get(&raw_sid).cloned().unwrap_or(raw_sid);
                 let sub_exists: Option<(String, i64)> = tx
-                    .query_row("SELECT name, semester FROM subjects WHERE id = ?1", params![sid], |r| Ok((r.get(0)?, r.get(1)?)))
+                    .query_row(
+                        "SELECT name, semester FROM subjects WHERE id = ?1",
+                        params![sid],
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )
                     .optional()
                     .map_err(|e| e.to_string())?;
-                let Some((sub_name, sub_sem)) = sub_exists else { continue };
+                let Some((sub_name, sub_sem)) = sub_exists else {
+                    continue;
+                };
                 let date_full = val_to_string(l.get("date"));
-                let date = if date_full.len() >= 10 { &date_full[..10] } else { &date_full };
-                if date.is_empty() { continue; }
+                let date = if date_full.len() >= 10 {
+                    &date_full[..10]
+                } else {
+                    &date_full
+                };
+                if date.is_empty() {
+                    continue;
+                }
                 let status = normalize_status(&val_to_string(l.get("status")));
-                let ltype = { let t = val_to_string(l.get("type").or_else(|| l.get("log_type"))); if t.is_empty() { "Lecture".to_string() } else { t } };
-                if !seen_logs.insert(format!("{}|{}|{}", sid, date, ltype.to_lowercase())) { continue; }
-                let lid = { let g = val_to_string(l.get("id").or_else(|| l.get("_id"))); if g.is_empty() { Uuid::new_v4().to_string() } else { g } };
-                let lts = { let g = val_to_string(l.get("timestamp")); if g.is_empty() { ts.clone() } else { g } };
+                let ltype = {
+                    let t = val_to_string(l.get("type").or_else(|| l.get("log_type")));
+                    if t.is_empty() {
+                        "Lecture".to_string()
+                    } else {
+                        t
+                    }
+                };
+                if !seen_logs.insert(format!("{}|{}|{}", sid, date, ltype.to_lowercase())) {
+                    continue;
+                }
+                let lid = {
+                    let g = val_to_string(l.get("id").or_else(|| l.get("_id")));
+                    if g.is_empty() {
+                        Uuid::new_v4().to_string()
+                    } else {
+                        g
+                    }
+                };
+                let lts = {
+                    let g = val_to_string(l.get("timestamp"));
+                    if g.is_empty() {
+                        ts.clone()
+                    } else {
+                        g
+                    }
+                };
                 tx.execute(
                     "INSERT OR REPLACE INTO attendance_logs (id, subject_id, subject_name, date, status, log_type, notes, semester, substituted_by, timestamp) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
                     params![lid, sid, sub_name, date, status, ltype, val_to_string(l.get("notes")), val_to_i64(l.get("semester"), sub_sem), val_to_string(l.get("substituted_by")), lts],
@@ -3047,11 +3866,28 @@ impl WorkspaceDb {
 
         // 4. Timetables
         let mut slot_count = 0usize;
-        if let Some(tts) = data.get("timetable").or_else(|| data.get("timetables")).and_then(|v| v.as_array()) {
+        if let Some(tts) = data
+            .get("timetable")
+            .or_else(|| data.get("timetables"))
+            .and_then(|v| v.as_array())
+        {
             for t in tts {
                 let sem = val_to_i64(t.get("semester"), 1).clamp(1, 8);
-                if let Some(periods) = t.get("periods").and_then(|v| v.as_array()).filter(|a| !a.is_empty()) {
-                    let p_upd = { let g = val_to_string(t.get("periods_updated_at").or_else(|| t.get("updated_at"))); if g.is_empty() { ts.clone() } else { g } };
+                if let Some(periods) = t
+                    .get("periods")
+                    .and_then(|v| v.as_array())
+                    .filter(|a| !a.is_empty())
+                {
+                    let p_upd = {
+                        let g = val_to_string(
+                            t.get("periods_updated_at").or_else(|| t.get("updated_at")),
+                        );
+                        if g.is_empty() {
+                            ts.clone()
+                        } else {
+                            g
+                        }
+                    };
                     tx.execute(
                         "INSERT OR REPLACE INTO timetable_periods (semester, periods_json, updated_at) VALUES (?1,?2,?3)",
                         params![sem, serde_json::to_string(periods).unwrap_or_else(|_| default_periods_json()), p_upd],
@@ -3060,12 +3896,30 @@ impl WorkspaceDb {
                 }
                 if let Some(sched) = t.get("schedule").and_then(|v| v.as_object()) {
                     for (day, slots_val) in sched {
-                        let Some(slots) = slots_val.as_array() else { continue };
+                        let Some(slots) = slots_val.as_array() else {
+                            continue;
+                        };
                         for slot in slots {
-                            let raw_sid = val_to_string(slot.get("subject_id").or_else(|| slot.get("subjectId")));
+                            let raw_sid = val_to_string(
+                                slot.get("subject_id").or_else(|| slot.get("subjectId")),
+                            );
                             let sid = id_map.get(&raw_sid).cloned().unwrap_or(raw_sid);
-                            let id = { let g = val_to_string(slot.get("id").or_else(|| slot.get("_id"))); if g.is_empty() { Uuid::new_v4().to_string() } else { g } };
-                            let upd = { let g = val_to_string(slot.get("updated_at")); if g.is_empty() { ts.clone() } else { g } };
+                            let id = {
+                                let g = val_to_string(slot.get("id").or_else(|| slot.get("_id")));
+                                if g.is_empty() {
+                                    Uuid::new_v4().to_string()
+                                } else {
+                                    g
+                                }
+                            };
+                            let upd = {
+                                let g = val_to_string(slot.get("updated_at"));
+                                if g.is_empty() {
+                                    ts.clone()
+                                } else {
+                                    g
+                                }
+                            };
                             tx.execute(
                                 "INSERT OR REPLACE INTO timetable_slots (id, semester, day, start_time, end_time, subject_id, subject_name, classroom, label, slot_type, updated_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
                                 params![
@@ -3090,19 +3944,52 @@ impl WorkspaceDb {
         let mut note_count = 0usize;
         if let Some(notes) = data.get("notes").and_then(|v| v.as_array()) {
             for n in notes {
-                let id = { let g = val_to_string(n.get("id").or_else(|| n.get("_id"))); if g.is_empty() { Uuid::new_v4().to_string() } else { g } };
-                let created = { let g = val_to_string(n.get("created_at")); if g.is_empty() { ts.clone() } else { g } };
-                let updated = { let g = val_to_string(n.get("updated_at")); if g.is_empty() { ts.clone() } else { g } };
-                let todos = n.get("todos").filter(|v| v.is_array()).cloned().unwrap_or_else(|| json!([]));
+                let id = {
+                    let g = val_to_string(n.get("id").or_else(|| n.get("_id")));
+                    if g.is_empty() {
+                        Uuid::new_v4().to_string()
+                    } else {
+                        g
+                    }
+                };
+                let created = {
+                    let g = val_to_string(n.get("created_at"));
+                    if g.is_empty() {
+                        ts.clone()
+                    } else {
+                        g
+                    }
+                };
+                let updated = {
+                    let g = val_to_string(n.get("updated_at"));
+                    if g.is_empty() {
+                        ts.clone()
+                    } else {
+                        g
+                    }
+                };
+                let archive_updated = {
+                    let g = val_to_string(n.get("archive_updated_at"));
+                    if g.is_empty() {
+                        updated.clone()
+                    } else {
+                        g
+                    }
+                };
+                let todos = n
+                    .get("todos")
+                    .filter(|v| v.is_array())
+                    .cloned()
+                    .unwrap_or_else(|| json!([]));
                 tx.execute(
-                    "INSERT OR REPLACE INTO notes (id, title, content, is_todo, todos_json, is_pinned, is_archived, color, category, created_at, updated_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
+                    "INSERT OR REPLACE INTO notes (id, title, content, is_todo, todos_json, is_pinned, is_archived, color, category, created_at, updated_at, archive_updated_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",
                     params![
                         id, val_to_string(n.get("title")), val_to_string(n.get("content")),
                         if n.get("is_todo").and_then(|v| v.as_bool()).unwrap_or(false) { 1 } else { 0 },
                         serde_json::to_string(&todos).unwrap_or_else(|_| "[]".to_string()),
                         if n.get("is_pinned").and_then(|v| v.as_bool()).unwrap_or(false) { 1 } else { 0 },
                         if n.get("is_archived").and_then(|v| v.as_bool()).unwrap_or(false) { 1 } else { 0 },
-                        val_to_string(n.get("color")), val_to_string(n.get("category")), created, updated
+                        val_to_string(n.get("color")), val_to_string(n.get("category")), created, updated, archive_updated
                     ],
                 )
                 .map_err(|e| e.to_string())?;
@@ -3113,14 +4000,30 @@ impl WorkspaceDb {
         // 6. Semester Results
         let mut res_count = 0usize;
         if let Some(sems) = data.get("semester_results").and_then(|v| v.as_array()) {
-            let meta_info = data.get("results_meta").cloned().unwrap_or_else(|| json!({}));
+            let meta_info = data
+                .get("results_meta")
+                .cloned()
+                .unwrap_or_else(|| json!({}));
             for sr in sems {
                 let sem = val_to_i64(sr.get("semester").or_else(|| sr.get("semester_num")), 0);
-                if sem <= 0 { continue; }
-                let upd = { let g = val_to_string(sr.get("updated_at")); if g.is_empty() { ts.clone() } else { g } };
+                if sem <= 0 {
+                    continue;
+                }
+                let upd = {
+                    let g = val_to_string(sr.get("updated_at"));
+                    if g.is_empty() {
+                        ts.clone()
+                    } else {
+                        g
+                    }
+                };
                 let enroll = {
                     let e = val_to_string(sr.get("enrollment_number"));
-                    if !e.is_empty() { e } else { val_to_string(data.pointer("/user_profile/enrollment_number")) }
+                    if !e.is_empty() {
+                        e
+                    } else {
+                        val_to_string(data.pointer("/user_profile/enrollment_number"))
+                    }
                 };
                 let label = val_to_string(sr.get("semester_label"));
                 tx.execute(
@@ -3142,10 +4045,26 @@ impl WorkspaceDb {
         // 7. Manual Courses
         if let Some(courses) = data.get("manual_courses").and_then(|v| v.as_array()) {
             for c in courses {
-                let id = { let g = val_to_string(c.get("id").or_else(|| c.get("_id"))); if g.is_empty() { Uuid::new_v4().to_string() } else { g } };
+                let id = {
+                    let g = val_to_string(c.get("id").or_else(|| c.get("_id")));
+                    if g.is_empty() {
+                        Uuid::new_v4().to_string()
+                    } else {
+                        g
+                    }
+                };
                 let title = val_to_string(c.get("title").or_else(|| c.get("name")));
-                if title.trim().is_empty() { continue; }
-                let upd = { let g = val_to_string(c.get("updated_at")); if g.is_empty() { ts.clone() } else { g } };
+                if title.trim().is_empty() {
+                    continue;
+                }
+                let upd = {
+                    let g = val_to_string(c.get("updated_at"));
+                    if g.is_empty() {
+                        ts.clone()
+                    } else {
+                        g
+                    }
+                };
                 tx.execute(
                     "INSERT OR REPLACE INTO manual_courses (id, title, platform, url, progress, enrolled_date, target_completion_date, instructor, notes, updated_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
                     params![
@@ -3208,7 +4127,11 @@ impl WorkspaceDb {
     pub fn query_local_assistant(&self, message: &str, semester: i64) -> Result<Value, String> {
         let q = message.to_lowercase();
         let dash = self.get_dashboard_data(semester)?;
-        let subjects = dash.get("subjects").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+        let subjects = dash
+            .get("subjects")
+            .and_then(|v| v.as_array())
+            .cloned()
+            .unwrap_or_default();
         let summary = dash.get("summary").cloned().unwrap_or_else(|| json!({}));
         let profile = dash.get("user").cloned().unwrap_or_else(|| json!({}));
         let target = val_to_i64(profile.get("attendance_threshold"), 75);
@@ -3220,12 +4143,18 @@ impl WorkspaceDb {
         let risky: Vec<&Value> = subjects
             .iter()
             .filter(|s| {
-                let st = val_to_i64(s.get("total"), 0) - val_to_i64(s.get("medical_leave_count"), 0);
+                let st =
+                    val_to_i64(s.get("total"), 0) - val_to_i64(s.get("medical_leave_count"), 0);
                 st > 0 && val_to_f64(s.get("attendance_percentage"), 0.0) < target as f64
             })
             .collect();
 
-        if q.contains("result") || q.contains("cgpa") || q.contains("sgpa") || q.contains("grade") || q.contains("mark") {
+        if q.contains("result")
+            || q.contains("cgpa")
+            || q.contains("sgpa")
+            || q.contains("grade")
+            || q.contains("mark")
+        {
             let res = self.get_results_analytics()?;
             if res.is_null() {
                 return Ok(json!({
@@ -3256,7 +4185,11 @@ impl WorkspaceDb {
         }
 
         if q.contains("today") || q.contains("schedule") || q.contains("timetable") {
-            let today_slots = dash.get("today_classes").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+            let today_slots = dash
+                .get("today_classes")
+                .and_then(|v| v.as_array())
+                .cloned()
+                .unwrap_or_default();
             if today_slots.is_empty() {
                 return Ok(json!({
                     "response": format!("You have no classes scheduled today in Semester {}.", semester),
@@ -3266,7 +4199,11 @@ impl WorkspaceDb {
             let mut lines = vec![format!("Today's Schedule (Semester {})", semester)];
             for s in &today_slots {
                 let room = val_to_string(s.get("classroom"));
-                let room_s = if room.is_empty() { String::new() } else { format!(" · Room {}", room) };
+                let room_s = if room.is_empty() {
+                    String::new()
+                } else {
+                    format!(" · Room {}", room)
+                };
                 lines.push(format!(
                     "• {} ({} – {}{})",
                     val_to_string(s.get("name")),
@@ -3281,14 +4218,19 @@ impl WorkspaceDb {
             }));
         }
 
-        if q.contains("note") || q.contains("task") || q.contains("todo") || q.contains("practical") {
+        if q.contains("note") || q.contains("task") || q.contains("todo") || q.contains("practical")
+        {
             let notes = self.get_notes()?;
             let mut open_todos = Vec::new();
             for n in &notes {
                 if n.get("is_todo").and_then(|v| v.as_bool()).unwrap_or(false) {
                     if let Some(arr) = n.get("todos").and_then(|v| v.as_array()) {
                         for t in arr {
-                            if !t.get("completed").and_then(|v| v.as_bool()).unwrap_or(false) {
+                            if !t
+                                .get("completed")
+                                .and_then(|v| v.as_bool())
+                                .unwrap_or(false)
+                            {
                                 open_todos.push(val_to_string(t.get("text")));
                             }
                         }
@@ -3309,7 +4251,12 @@ impl WorkspaceDb {
             }));
         }
 
-        if q.contains("risk") || q.contains("below") || q.contains("recover") || q.contains("bunk") || q.contains("skip") {
+        if q.contains("risk")
+            || q.contains("below")
+            || q.contains("recover")
+            || q.contains("bunk")
+            || q.contains("skip")
+        {
             if subjects.is_empty() {
                 return Ok(json!({
                     "response": format!("No subjects tracked in Semester {} yet. Add subjects or sync Google Drive in Settings.", semester),
@@ -3324,8 +4271,12 @@ impl WorkspaceDb {
             }
             let mut lines = vec![format!("Recovery Plan (Target: {}%)", target)];
             for s in &risky {
-                let sa = (val_to_i64(s.get("attended"), 0) - val_to_i64(s.get("medical_leave_count"), 0)).max(0);
-                let st = (val_to_i64(s.get("total"), 0) - val_to_i64(s.get("medical_leave_count"), 0)).max(0);
+                let sa = (val_to_i64(s.get("attended"), 0)
+                    - val_to_i64(s.get("medical_leave_count"), 0))
+                .max(0);
+                let st = (val_to_i64(s.get("total"), 0)
+                    - val_to_i64(s.get("medical_leave_count"), 0))
+                .max(0);
                 let needed = if target >= 100 {
                     st - sa
                 } else {
@@ -3357,8 +4308,10 @@ impl WorkspaceDb {
                 "• {}: {:.1}% ({}/{})",
                 val_to_string(s.get("name")),
                 val_to_f64(s.get("attendance_percentage"), 0.0),
-                (val_to_i64(s.get("attended"), 0) - val_to_i64(s.get("medical_leave_count"), 0)).max(0),
-                (val_to_i64(s.get("total"), 0) - val_to_i64(s.get("medical_leave_count"), 0)).max(0)
+                (val_to_i64(s.get("attended"), 0) - val_to_i64(s.get("medical_leave_count"), 0))
+                    .max(0),
+                (val_to_i64(s.get("total"), 0) - val_to_i64(s.get("medical_leave_count"), 0))
+                    .max(0)
             ));
         }
         Ok(json!({
@@ -3370,7 +4323,9 @@ impl WorkspaceDb {
     pub fn wipe_all_data(&self) -> Result<Value, String> {
         let ts = now_iso();
         let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
-        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(|e| e.to_string())?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| e.to_string())?;
         tx.execute_batch(
             r#"
             DELETE FROM attendance_logs;
@@ -3426,7 +4381,15 @@ mod tests {
             .unwrap();
         let sid = sub["id"].as_str().unwrap().to_string();
         android
-            .mark_attendance(&sid, "present", "2026-11-26", "", "", Some(1), "class::09:00 AM")
+            .mark_attendance(
+                &sid,
+                "present",
+                "2026-11-26",
+                "",
+                "",
+                Some(1),
+                "class::09:00 AM",
+            )
             .unwrap();
         android
             .save_semester_results_batch(
@@ -3443,14 +4406,29 @@ mod tests {
         // 4-tier credit matcher prevents unset 0 on Dashboard from zeroing ES157 -> 1 Cr (Engineering Graphics lab-only)!
         let res = android.get_results_analytics().unwrap();
         assert_eq!(res["semesters"][0]["subjects"][0]["credits"], 1);
-        assert_eq!(res["semesters"][0]["subjects"][0]["credit_source"], "ipu_scheme");
+        assert_eq!(
+            res["semesters"][0]["subjects"][0]["credit_source"],
+            "ipu_scheme"
+        );
 
         // Verify smart fallback rules when credits are unavailable:
         // Theory -> 3, Lab -> 1, Engineering Graphics -> 1, NUES / HVPE -> 2
-        assert_eq!(default_ipu_credits_for_code_and_name("XX301", "Compiler Design").0, 3);
-        assert_eq!(default_ipu_credits_for_code_and_name("XX351", "Compiler Design Lab").0, 1);
-        assert_eq!(default_ipu_credits_for_code_and_name("XX199", "Engineering Graphics").0, 1);
-        assert_eq!(default_ipu_credits_for_code_and_name("XX118", "HVPE (NUES)").0, 2);
+        assert_eq!(
+            default_ipu_credits_for_code_and_name("XX301", "Compiler Design").0,
+            3
+        );
+        assert_eq!(
+            default_ipu_credits_for_code_and_name("XX351", "Compiler Design Lab").0,
+            1
+        );
+        assert_eq!(
+            default_ipu_credits_for_code_and_name("XX199", "Engineering Graphics").0,
+            1
+        );
+        assert_eq!(
+            default_ipu_credits_for_code_and_name("XX118", "HVPE (NUES)").0,
+            2
+        );
 
         // Mirror to desktop, diverge offline, merge both ways -> identical hashes!
         let (_, _, snap) = android.export_sync_snapshot().unwrap();
@@ -3458,7 +4436,15 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_millis(8));
 
         android
-            .mark_attendance(&sid, "absent", "2026-11-27", "", "", Some(1), "class::09:00 AM")
+            .mark_attendance(
+                &sid,
+                "absent",
+                "2026-11-27",
+                "",
+                "",
+                Some(1),
+                "class::09:00 AM",
+            )
             .unwrap();
         desktop
             .update_result_subject_credit(1, "ES157", "ENGINEERING GRAPHICS - I", 1)
@@ -3469,7 +4455,10 @@ mod tests {
 
         let m_a = android.merge_remote_snapshot(&d_snap).unwrap();
         let m_d = desktop.merge_remote_snapshot(&a_snap).unwrap();
-        assert_eq!(m_a["new_hash"], m_d["new_hash"], "Android and Desktop workspaces MUST converge identically");
+        assert_eq!(
+            m_a["new_hash"], m_d["new_hash"],
+            "Android and Desktop workspaces MUST converge identically"
+        );
 
         let merged_sub = android.get_subject_by_id(&sid).unwrap().unwrap();
         assert_eq!(merged_sub["attended"], 1);
@@ -3491,21 +4480,31 @@ mod tests {
             let s2_id = s2["id"].as_str().unwrap().to_string();
 
             // Atomic batch mark (All Present)
-            let batch_res = db.mark_attendance_batch(
-                &[
-                    json!({ "subject_id": s1_id, "type": "class::09:00 AM" }),
-                    json!({ "subject_id": s2_id, "type": "class::10:00 AM" }),
-                ],
-                "present",
-                "2026-11-27",
-                "Bulk test",
-                Some(3),
-            ).unwrap();
+            let batch_res = db
+                .mark_attendance_batch(
+                    &[
+                        json!({ "subject_id": s1_id, "type": "class::09:00 AM" }),
+                        json!({ "subject_id": s2_id, "type": "class::10:00 AM" }),
+                    ],
+                    "present",
+                    "2026-11-27",
+                    "Bulk test",
+                    Some(3),
+                )
+                .unwrap();
             assert_eq!(batch_res["marked_count"], 2);
             let log1_id = batch_res["logs"][0]["id"].as_str().unwrap().to_string();
 
             // Edit to Substituted with substituted_by
-            let edited = db.edit_attendance_full(&log1_id, "substituted", Some("Prof took OS"), None, Some("Operating Systems")).unwrap();
+            let edited = db
+                .edit_attendance_full(
+                    &log1_id,
+                    "substituted",
+                    Some("Prof took OS"),
+                    None,
+                    Some("Operating Systems"),
+                )
+                .unwrap();
             assert_eq!(edited["status"], "substituted");
             assert_eq!(edited["substituted_by"], "Operating Systems");
 
@@ -3566,7 +4565,11 @@ mod tests {
         let mut sub_ids = Vec::new();
         for (name, code, room) in sub_specs {
             let s = sender.add_subject(&json!({ "name": name, "code": code, "classroom": room, "semester": 3, "credits": 4 })).unwrap();
-            sub_ids.push((s["id"].as_str().unwrap().to_string(), name.to_string(), room.to_string()));
+            sub_ids.push((
+                s["id"].as_str().unwrap().to_string(),
+                name.to_string(),
+                room.to_string(),
+            ));
         }
 
         let days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
@@ -3602,14 +4605,24 @@ mod tests {
         );
 
         // Receiver already has 1 course with matching code "CIC209" (different formatting!) -> must LINK, not duplicate!
-        let existing_ds = receiver.add_subject(&json!({ "name": "DS Theory", "code": "CIC209", "semester": 3, "credits": 4 })).unwrap();
+        let existing_ds = receiver
+            .add_subject(
+                &json!({ "name": "DS Theory", "code": "CIC209", "semester": 3, "credits": 4 }),
+            )
+            .unwrap();
         let existing_ds_id = existing_ds["id"].as_str().unwrap().to_string();
 
         let imported = receiver.import_timetable_qr_v2(3, &qr_str).unwrap();
         assert_eq!(imported["slots_imported"], 30);
         assert_eq!(imported["periods_imported"], 6);
-        assert_eq!(imported["subjects_linked"], 1, "CIC-209 must smart-link to receiver's existing CIC209");
-        assert_eq!(imported["subjects_created"], 5, "5 missing courses must auto-create cleanly");
+        assert_eq!(
+            imported["subjects_linked"], 1,
+            "CIC-209 must smart-link to receiver's existing CIC209"
+        );
+        assert_eq!(
+            imported["subjects_created"], 5,
+            "5 missing courses must auto-create cleanly"
+        );
 
         // Verify EVERY imported class slot can IMMEDIATELY mark attendance with ZERO 'Subject not found' errors!
         let recv_tt = receiver.get_timetable(3).unwrap();
@@ -3617,24 +4630,49 @@ mod tests {
         assert_eq!(mon_slots.len(), 6);
         let first_slot_sid = mon_slots[0]["subject_id"].as_str().unwrap();
         assert_eq!(first_slot_sid, existing_ds_id);
-        let mark_res = receiver.mark_attendance(first_slot_sid, "present", "2026-11-27", "", "", Some(3), "class::09:00 AM").unwrap();
+        let mark_res = receiver
+            .mark_attendance(
+                first_slot_sid,
+                "present",
+                "2026-11-27",
+                "",
+                "",
+                Some(3),
+                "class::09:00 AM",
+            )
+            .unwrap();
         assert_eq!(mark_res["attended"], 1);
     }
 
     #[test]
     fn test_rapid_100_writes_latency_and_accuracy() {
         let db = WorkspaceDb::open_in_memory().unwrap();
-        let sub = db.add_subject(&json!({ "name": "Algorithms", "code": "CIC-301", "semester": 5 })).unwrap();
+        let sub = db
+            .add_subject(&json!({ "name": "Algorithms", "code": "CIC-301", "semester": 5 }))
+            .unwrap();
         let sid = sub["id"].as_str().unwrap().to_string();
 
         let t0 = std::time::Instant::now();
         for i in 1..=100 {
             let status = if i % 4 == 0 { "absent" } else { "present" };
             let date = format!("2026-{:02}-{:02}", 1 + (i / 28), 1 + (i % 28));
-            db.mark_attendance(&sid, status, &date, "", "", Some(5), &format!("class::p{}", i)).unwrap();
+            db.mark_attendance(
+                &sid,
+                status,
+                &date,
+                "",
+                "",
+                Some(5),
+                &format!("class::p{}", i),
+            )
+            .unwrap();
         }
         let elapsed_ms = t0.elapsed().as_millis();
-        assert!(elapsed_ms < 2000, "100 SQLite transactional writes took {}ms (too slow)", elapsed_ms);
+        assert!(
+            elapsed_ms < 2000,
+            "100 SQLite transactional writes took {}ms (too slow)",
+            elapsed_ms
+        );
 
         let after = db.get_subject_by_id(&sid).unwrap().unwrap();
         assert_eq!(after["attended"], 75);

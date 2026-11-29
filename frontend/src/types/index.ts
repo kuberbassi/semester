@@ -36,6 +36,7 @@ export interface AttendanceRecord {
     subject_id: string;
     subjectId?: string;
     subject_name?: string;
+    subject_code?: string;
     subject_info?: { name?: string; code?: string };
     type?: string;
     notes?: string;

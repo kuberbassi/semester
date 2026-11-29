@@ -1,6 +1,9 @@
-use std::sync::Mutex;
+use crate::models::{
+    AttendanceLog, AttendanceStatus, Note, SemesterResultData, Subject, SubjectResult,
+    TimetableSlot,
+};
 use rusqlite::{params, Connection, Result};
-use crate::models::{AttendanceLog, AttendanceStatus, Note, SemesterResultData, Subject, SubjectResult, TimetableSlot};
+use std::sync::Mutex;
 
 pub struct Database {
     conn: Mutex<Connection>,
@@ -246,7 +249,11 @@ impl Database {
         }
     }
 
-    pub fn get_attendance_logs(&self, subject_id: Option<&str>, limit: u32) -> Result<Vec<AttendanceLog>> {
+    pub fn get_attendance_logs(
+        &self,
+        subject_id: Option<&str>,
+        limit: u32,
+    ) -> Result<Vec<AttendanceLog>> {
         let conn = self.conn.lock().unwrap();
         if let Some(sid) = subject_id {
             let mut stmt = conn.prepare("SELECT id, subject_id, subject_name, date, status, log_type, notes, semester, substituted_by, timestamp FROM attendance_logs WHERE subject_id = ?1 ORDER BY date DESC, timestamp DESC LIMIT ?2")?;
@@ -329,7 +336,8 @@ impl Database {
             let sgpa: f64 = row.get(1)?;
             let total_credits: u32 = row.get(2)?;
             let subjects_json: String = row.get(3)?;
-            let subjects: Vec<SubjectResult> = serde_json::from_str(&subjects_json).unwrap_or_default();
+            let subjects: Vec<SubjectResult> =
+                serde_json::from_str(&subjects_json).unwrap_or_default();
             Ok(SemesterResultData {
                 semester,
                 sgpa,
@@ -342,7 +350,10 @@ impl Database {
 
     pub fn delete_semester_result(&self, semester: u32) -> Result<bool> {
         let conn = self.conn.lock().unwrap();
-        let rows = conn.execute("DELETE FROM semester_results WHERE semester = ?1", params![semester])?;
+        let rows = conn.execute(
+            "DELETE FROM semester_results WHERE semester = ?1",
+            params![semester],
+        )?;
         Ok(rows > 0)
     }
 
@@ -463,7 +474,16 @@ mod tests {
         assert_eq!(list[0].name, "Data Structures");
 
         // 2. Mark Attendance Present
-        let log = db.mark_attendance("log-1", "sub-1", "2026-11-20", AttendanceStatus::Present, None, "Lecture").unwrap();
+        let log = db
+            .mark_attendance(
+                "log-1",
+                "sub-1",
+                "2026-11-20",
+                AttendanceStatus::Present,
+                None,
+                "Lecture",
+            )
+            .unwrap();
         assert_eq!(log.status, AttendanceStatus::Present);
 
         let updated_list = db.get_subjects(Some(3)).unwrap();

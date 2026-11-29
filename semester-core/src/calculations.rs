@@ -87,7 +87,10 @@ pub fn calculate_bunk_guard(attended: u32, total: u32, target: u32) -> BunkGuard
             status_message: if missed == 0 {
                 "Perfect attendance! Cannot bunk any class.".to_string()
             } else {
-                format!("Missed {} class(es). 100% attendance is no longer achievable.", missed)
+                format!(
+                    "Missed {} class(es). 100% attendance is no longer achievable.",
+                    missed
+                )
             },
         };
     }
@@ -115,7 +118,10 @@ pub fn calculate_bunk_guard(attended: u32, total: u32, target: u32) -> BunkGuard
             percentage: pct,
             can_bunk: false,
             count: must_attend,
-            status_message: format!("Attend next {} class(es) to reach {}%.", must_attend, target),
+            status_message: format!(
+                "Attend next {} class(es) to reach {}%.",
+                must_attend, target
+            ),
         }
     }
 }

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import type { User } from '@/types';
 
 interface UserAvatarProps {
@@ -19,17 +19,13 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
     rounded = 'full',
     className = '',
 }) => {
-    const [imgError, setImgError] = useState(false);
-
-    useEffect(() => {
-        setImgError(false);
-    }, [user?.picture]);
+    const [failedPicture, setFailedPicture] = useState<string | null>(null);
 
     const cleanName = (user?.name || 'S').replace(/\s*\(Dev Mode\)/i, '').trim();
     const initial = (cleanName[0] || 'S').toUpperCase();
     const radiusCls = rounded === 'full' ? 'rounded-full' : rounded === '2xl' ? 'rounded-2xl' : 'rounded-xl';
 
-    const showImage = Boolean(user?.picture && !imgError);
+    const showImage = Boolean(user?.picture && failedPicture !== user.picture);
 
     return (
         <div
@@ -44,7 +40,7 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
                 <img
                     src={user!.picture}
                     alt={cleanName}
-                    onError={() => setImgError(true)}
+                    onError={() => setFailedPicture(user?.picture ?? null)}
                     className="w-full h-full object-cover"
                     referrerPolicy="no-referrer"
                 />

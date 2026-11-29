@@ -56,10 +56,19 @@ pub struct MergeWorkspaceResult {
 /// Export full SQLite database state to a JSON string for Google Drive AppData backup
 pub fn export_backup_json(db: &Database) -> Result<String, String> {
     let subjects = db.get_subjects(None).map_err(|e| e.to_string())?;
-    let logs = db.get_attendance_logs(None, 5000).map_err(|e| e.to_string())?;
+    let logs = db
+        .get_attendance_logs(None, 5000)
+        .map_err(|e| e.to_string())?;
 
     // Collect slots for all days
-    let days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    let days = [
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+    ];
     let mut slots = Vec::new();
     for d in days {
         if let Ok(day_slots) = db.get_timetable_for_day(d) {
@@ -101,7 +110,14 @@ pub fn import_backup_json(db: &Database, json_str: &str) -> Result<SyncStats, St
     let mut log_count = 0;
     for l in &payload.attendance_logs {
         if db
-            .mark_attendance(&l.id, &l.subject_id, &l.date, l.status, l.notes.clone(), &l.log_type)
+            .mark_attendance(
+                &l.id,
+                &l.subject_id,
+                &l.date,
+                l.status,
+                l.notes.clone(),
+                &l.log_type,
+            )
             .is_ok()
         {
             log_count += 1;
@@ -131,7 +147,8 @@ pub fn export_timetable_qr_string(slots: Vec<TimetableSlot>) -> Result<String, S
 
 /// Decode scanned QR Code JSON into timetable slots
 pub fn import_timetable_qr_string(payload_str: &str) -> Result<Vec<TimetableSlot>, String> {
-    let payload: QrTimetablePayload = serde_json::from_str(payload_str).map_err(|e| e.to_string())?;
+    let payload: QrTimetablePayload =
+        serde_json::from_str(payload_str).map_err(|e| e.to_string())?;
     Ok(payload.slots)
 }
 
@@ -173,7 +190,11 @@ pub fn parse_rfc3339_utc_nanos(raw: &str) -> Option<i128> {
         return Some((days as i128) * 86_400 * 1_000_000_000);
     }
 
-    if s.len() < 19 || (b[10] != b'T' && b[10] != b't' && b[10] != b' ') || b[13] != b':' || b[16] != b':' {
+    if s.len() < 19
+        || (b[10] != b'T' && b[10] != b't' && b[10] != b' ')
+        || b[13] != b':'
+        || b[16] != b':'
+    {
         return None;
     }
     let hour: i64 = s[11..13].parse().ok()?;
@@ -214,8 +235,9 @@ pub fn parse_rfc3339_utc_nanos(raw: &str) -> Option<i128> {
         }
     }
 
-    let utc_secs = (days as i128) * 86_400 + (hour as i128) * 3600 + (min as i128) * 60 + (sec as i128)
-        - (offset_secs as i128);
+    let utc_secs =
+        (days as i128) * 86_400 + (hour as i128) * 3600 + (min as i128) * 60 + (sec as i128)
+            - (offset_secs as i128);
     Some(utc_secs * 1_000_000_000 + (nanos as i128))
 }
 
@@ -228,17 +250,30 @@ fn cmp_timestamps(a: &str, b: &str) -> std::cmp::Ordering {
     }
 }
 
+/// Compares timestamps using the same RFC3339 aware ordering as workspace sync.
+pub fn compare_timestamps(a: &str, b: &str) -> std::cmp::Ordering {
+    cmp_timestamps(a, b)
+}
+
 /// Garbage-collects tombstones strictly older than `max_age_days` relative to `reference_iso`.
 /// Intended for periodic local SQLite maintenance (NOT called inside `merge_workspace_snapshots`
 /// so the merge operator remains strictly associative across arbitrary merge orders).
-pub fn prune_tombstones(tombstones: &[SyncTombstone], reference_iso: &str, max_age_days: i64) -> Vec<SyncTombstone> {
+pub fn prune_tombstones(
+    tombstones: &[SyncTombstone],
+    reference_iso: &str,
+    max_age_days: i64,
+) -> Vec<SyncTombstone> {
     let Some(ref_nanos) = parse_rfc3339_utc_nanos(reference_iso) else {
         return tombstones.to_vec();
     };
     let cutoff = ref_nanos - (max_age_days.max(1) as i128) * 86_400 * 1_000_000_000;
     tombstones
         .iter()
-        .filter(|t| parse_rfc3339_utc_nanos(&t.deleted_at).map(|n| n >= cutoff).unwrap_or(true))
+        .filter(|t| {
+            parse_rfc3339_utc_nanos(&t.deleted_at)
+                .map(|n| n >= cutoff)
+                .unwrap_or(true)
+        })
         .cloned()
         .collect()
 }
@@ -254,8 +289,15 @@ fn val_str(v: Option<&Value>) -> String {
 
 fn val_i64(v: Option<&Value>, fallback: i64) -> i64 {
     match v {
-        Some(Value::Number(n)) => n.as_i64().or_else(|| n.as_f64().map(|f| f.round() as i64)).unwrap_or(fallback),
-        Some(Value::String(s)) => s.trim().parse::<f64>().map(|f| f.round() as i64).unwrap_or(fallback),
+        Some(Value::Number(n)) => n
+            .as_i64()
+            .or_else(|| n.as_f64().map(|f| f.round() as i64))
+            .unwrap_or(fallback),
+        Some(Value::String(s)) => s
+            .trim()
+            .parse::<f64>()
+            .map(|f| f.round() as i64)
+            .unwrap_or(fallback),
         _ => fallback,
     }
 }
@@ -347,7 +389,9 @@ fn extract_tombstones(root: &Value, out: &mut BTreeMap<(String, String), String>
             if entity.is_empty() || key.is_empty() || deleted_at.is_empty() {
                 continue;
             }
-            let entry = out.entry((entity, key)).or_insert_with(|| deleted_at.clone());
+            let entry = out
+                .entry((entity, key))
+                .or_insert_with(|| deleted_at.clone());
             if cmp_timestamps(&deleted_at, entry) == std::cmp::Ordering::Greater {
                 *entry = deleted_at;
             }
@@ -406,8 +450,14 @@ fn is_uninitialized_profile(p: &Map<String, Value>) -> bool {
 }
 
 fn merge_profiles(local: Option<&Value>, remote: Option<&Value>, conflicts: &mut usize) -> Value {
-    let lp = local.and_then(|v| v.as_object()).cloned().unwrap_or_default();
-    let rp = remote.and_then(|v| v.as_object()).cloned().unwrap_or_default();
+    let lp = local
+        .and_then(|v| v.as_object())
+        .cloned()
+        .unwrap_or_default();
+    let rp = remote
+        .and_then(|v| v.as_object())
+        .cloned()
+        .unwrap_or_default();
     if lp.is_empty() {
         return Value::Object(rp);
     }
@@ -480,7 +530,8 @@ fn merge_profiles(local: Option<&Value>, remote: Option<&Value>, conflicts: &mut
     }
     let lu = val_str(loser.get("updated_at"));
     let wu = val_str(winner.get("updated_at"));
-    if !lu.is_empty() && (wu.is_empty() || cmp_timestamps(&lu, &wu) == std::cmp::Ordering::Greater) {
+    if !lu.is_empty() && (wu.is_empty() || cmp_timestamps(&lu, &wu) == std::cmp::Ordering::Greater)
+    {
         merged.insert("updated_at".to_string(), Value::String(lu));
     }
 
@@ -515,13 +566,21 @@ fn sum_log_deltas_for_snapshot(root: &Value) -> HashMap<String, (i64, i64, i64)>
         for l in logs {
             let sid = val_str(l.get("subject_id").or_else(|| l.get("subjectId")));
             let date_raw = val_str(l.get("date"));
-            let date = if date_raw.len() >= 10 { &date_raw[..10] } else { &date_raw };
+            let date = if date_raw.len() >= 10 {
+                &date_raw[..10]
+            } else {
+                &date_raw
+            };
             if sid.is_empty() || date.is_empty() {
                 continue;
             }
             let ltype = {
                 let t = val_str(l.get("type").or_else(|| l.get("log_type")));
-                if t.trim().is_empty() { "lecture".to_string() } else { t.trim().to_lowercase() }
+                if t.trim().is_empty() {
+                    "lecture".to_string()
+                } else {
+                    t.trim().to_lowercase()
+                }
             };
             let key = format!("{}|{}|{}", sid, date, ltype);
             if !seen.insert(key) {
@@ -553,12 +612,19 @@ fn subject_intrinsic_tiebreak_key(s: &SubjectWithBaseline) -> String {
         obj.remove("medical_leave_count");
         obj.remove("attendance_percentage");
         obj.remove("status_message");
-        obj.insert("__base".to_string(), json!([s.base_att, s.base_tot, s.base_med]));
+        obj.insert(
+            "__base".to_string(),
+            json!([s.base_att, s.base_tot, s.base_med]),
+        );
     }
     canonical_json(&cleaned)
 }
 
-fn pick_subject_lww(a: SubjectWithBaseline, b: SubjectWithBaseline, conflicts: &mut usize) -> SubjectWithBaseline {
+fn pick_subject_lww(
+    a: SubjectWithBaseline,
+    b: SubjectWithBaseline,
+    conflicts: &mut usize,
+) -> SubjectWithBaseline {
     let ka = subject_intrinsic_tiebreak_key(&a);
     let kb = subject_intrinsic_tiebreak_key(&b);
     if ka == kb {
@@ -643,7 +709,11 @@ fn collect_attendance_logs(
         }
         let ltype = {
             let t = val_str(raw.get("type").or_else(|| raw.get("log_type")));
-            if t.trim().is_empty() { "Lecture".to_string() } else { t.trim().to_string() }
+            if t.trim().is_empty() {
+                "Lecture".to_string()
+            } else {
+                t.trim().to_string()
+            }
         };
         let nat_key = format!("{}|{}|{}", sid, date, ltype.to_lowercase());
         let lid = val_str(raw.get("id").or_else(|| raw.get("_id")));
@@ -670,7 +740,10 @@ fn collect_attendance_logs(
         }
 
         if let Some(prev) = out.remove(&nat_key) {
-            out.insert(nat_key, pick_lww(prev, normalized, &["timestamp", "updated_at"], conflicts));
+            out.insert(
+                nat_key,
+                pick_lww(prev, normalized, &["timestamp", "updated_at"], conflicts),
+            );
         } else {
             out.insert(nat_key, normalized);
         }
@@ -702,26 +775,40 @@ fn merge_timetables(
             let sem = val_i64(tt.get("semester"), 1).clamp(1, 8);
             touched_sems.insert(sem);
             let p_upd = item_ts(tt, &["periods_updated_at", "updated_at"]);
-            if let Some(periods) = tt.get("periods").and_then(|v| v.as_array()).filter(|a| !a.is_empty()) {
+            if let Some(periods) = tt
+                .get("periods")
+                .and_then(|v| v.as_array())
+                .filter(|a| !a.is_empty())
+            {
                 let p_val = Value::Array(periods.clone());
-                match periods_by_sem.get(&sem) {
-                    None => {
-                        periods_by_sem.insert(sem, (p_upd.clone(), p_val));
-                    }
-                    Some((prev_ts, prev_val)) => {
-                        if *prev_val == p_val {
-                            if cmp_timestamps(&p_upd, prev_ts) == std::cmp::Ordering::Greater {
-                                periods_by_sem.insert(sem, (p_upd.clone(), p_val));
-                            }
-                        } else {
-                            *conflicts += 1;
-                            let pick_new = match cmp_timestamps(&p_upd, prev_ts) {
-                                std::cmp::Ordering::Greater => true,
-                                std::cmp::Ordering::Less => false,
-                                std::cmp::Ordering::Equal => canonical_json(&p_val) > canonical_json(prev_val),
-                            };
-                            if pick_new {
-                                periods_by_sem.insert(sem, (p_upd.clone(), p_val));
+                let periods_deleted = is_deleted_by_tombstone(
+                    tombstones,
+                    "timetable_periods",
+                    &[sem.to_string()],
+                    &p_upd,
+                );
+                if !periods_deleted {
+                    match periods_by_sem.get(&sem) {
+                        None => {
+                            periods_by_sem.insert(sem, (p_upd.clone(), p_val));
+                        }
+                        Some((prev_ts, prev_val)) => {
+                            if *prev_val == p_val {
+                                if cmp_timestamps(&p_upd, prev_ts) == std::cmp::Ordering::Greater {
+                                    periods_by_sem.insert(sem, (p_upd.clone(), p_val));
+                                }
+                            } else {
+                                *conflicts += 1;
+                                let pick_new = match cmp_timestamps(&p_upd, prev_ts) {
+                                    std::cmp::Ordering::Greater => true,
+                                    std::cmp::Ordering::Less => false,
+                                    std::cmp::Ordering::Equal => {
+                                        canonical_json(&p_val) > canonical_json(prev_val)
+                                    }
+                                };
+                                if pick_new {
+                                    periods_by_sem.insert(sem, (p_upd.clone(), p_val));
+                                }
                             }
                         }
                     }
@@ -730,18 +817,26 @@ fn merge_timetables(
 
             if let Some(sched) = tt.get("schedule").and_then(|v| v.as_object()) {
                 for (day, arr_val) in sched {
-                    let Some(arr) = arr_val.as_array() else { continue };
+                    let Some(arr) = arr_val.as_array() else {
+                        continue;
+                    };
                     for slot in arr {
-                        let start = val_str(slot.get("start_time").or_else(|| slot.get("startTime")));
+                        let start =
+                            val_str(slot.get("start_time").or_else(|| slot.get("startTime")));
                         if start.trim().is_empty() {
                             continue;
                         }
                         let stype = {
                             let st = val_str(slot.get("type")).to_lowercase();
-                            if st.is_empty() { "class".to_string() } else { st }
+                            if st.is_empty() {
+                                "class".to_string()
+                            } else {
+                                st
+                            }
                         };
                         let sid = val_str(slot.get("subject_id").or_else(|| slot.get("subjectId")));
-                        if stype == "class" && !sid.is_empty() && !valid_subjects.contains_key(&sid) {
+                        if stype == "class" && !sid.is_empty() && !valid_subjects.contains_key(&sid)
+                        {
                             // Drop slots referencing tombstoned subjects
                             if is_deleted_by_tombstone(tombstones, "subject", &[sid.clone()], "") {
                                 continue;
@@ -793,7 +888,14 @@ fn merge_timetables(
     let mut out = Vec::new();
     for sem in all_sems {
         let mut schedule: Map<String, Value> = Map::new();
-        for d in ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] {
+        for d in [
+            "Monday",
+            "Tuesday",
+            "Wednesday",
+            "Thursday",
+            "Friday",
+            "Saturday",
+        ] {
             schedule.insert(d.to_string(), json!([]));
         }
         for ((s, day, _), slot) in &slots_by_key {
@@ -808,9 +910,14 @@ fn merge_timetables(
         for arr_val in schedule.values_mut() {
             if let Some(arr) = arr_val.as_array_mut() {
                 arr.sort_by(|a, b| {
-                    let ma = parse_time_to_minutes(&val_str(a.get("start_time").or_else(|| a.get("startTime"))));
-                    let mb = parse_time_to_minutes(&val_str(b.get("start_time").or_else(|| b.get("startTime"))));
-                    ma.cmp(&mb).then_with(|| val_str(a.get("id")).cmp(&val_str(b.get("id"))))
+                    let ma = parse_time_to_minutes(&val_str(
+                        a.get("start_time").or_else(|| a.get("startTime")),
+                    ));
+                    let mb = parse_time_to_minutes(&val_str(
+                        b.get("start_time").or_else(|| b.get("startTime")),
+                    ));
+                    ma.cmp(&mb)
+                        .then_with(|| val_str(a.get("id")).cmp(&val_str(b.get("id"))))
                 });
             }
         }
@@ -859,6 +966,99 @@ fn merge_id_collection(
                 map.insert(id, pick_lww(prev, item.clone(), ts_keys, conflicts));
             } else {
                 map.insert(id, item.clone());
+            }
+        }
+    }
+    map.into_values().collect()
+}
+
+fn note_archive_order(note: &Value) -> (String, bool, String) {
+    let timestamp = item_ts(note, &["archive_updated_at", "updated_at", "created_at"]);
+    let archived = note
+        .get("is_archived")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    (timestamp.clone(), archived, timestamp)
+}
+
+fn note_content_key(note: &Value) -> String {
+    let mut content = note.clone();
+    if let Some(object) = content.as_object_mut() {
+        object.remove("is_archived");
+        object.remove("archive_updated_at");
+    }
+    canonical_json(&content)
+}
+
+fn pick_note_content_lww(a: Value, b: Value, conflicts: &mut usize) -> Value {
+    if a != b {
+        *conflicts += 1;
+    }
+    match cmp_timestamps(
+        &item_ts(&a, &["updated_at", "created_at"]),
+        &item_ts(&b, &["updated_at", "created_at"]),
+    ) {
+        std::cmp::Ordering::Greater => a,
+        std::cmp::Ordering::Less => b,
+        std::cmp::Ordering::Equal => {
+            if note_content_key(&a) >= note_content_key(&b) {
+                a
+            } else {
+                b
+            }
+        }
+    }
+}
+
+fn merge_note_records(a: Value, b: Value, conflicts: &mut usize) -> Value {
+    if a == b {
+        return a;
+    }
+    let (archive_ts_a, archived_a, raw_ts_a) = note_archive_order(&a);
+    let (archive_ts_b, archived_b, raw_ts_b) = note_archive_order(&b);
+    let archive_order = cmp_timestamps(&archive_ts_a, &archive_ts_b)
+        .then_with(|| archived_a.cmp(&archived_b))
+        .then_with(|| raw_ts_a.cmp(&raw_ts_b));
+    let (archived, archive_timestamp) = if archive_order != std::cmp::Ordering::Less {
+        (archived_a, archive_ts_a)
+    } else {
+        (archived_b, archive_ts_b)
+    };
+
+    let content_winner = pick_note_content_lww(a, b, conflicts);
+    let mut merged = content_winner.as_object().cloned().unwrap_or_default();
+    merged.insert("is_archived".to_string(), json!(archived));
+    if !archive_timestamp.is_empty() {
+        merged.insert("archive_updated_at".to_string(), json!(archive_timestamp));
+    }
+    Value::Object(merged)
+}
+
+fn merge_notes_collection(
+    local: &Value,
+    remote: &Value,
+    tombstones: &BTreeMap<(String, String), String>,
+    conflicts: &mut usize,
+) -> Vec<Value> {
+    let mut map: BTreeMap<String, Value> = BTreeMap::new();
+    for root in [local, remote] {
+        let Some(notes) = root.get("notes").and_then(Value::as_array) else {
+            continue;
+        };
+        for raw_note in notes {
+            let note = raw_note.clone();
+            let id = val_str(note.get("id").or_else(|| note.get("_id")));
+            if id.is_empty() {
+                continue;
+            }
+            let updated_at = item_ts(&note, &["updated_at", "created_at"]);
+            if is_deleted_by_tombstone(tombstones, "note", &[id.clone()], &updated_at) {
+                continue;
+            }
+            if let Some(previous) = map.remove(&id) {
+                map.insert(id, merge_note_records(previous, note, conflicts));
+            } else {
+                map.insert(id, note);
             }
         }
     }
@@ -952,7 +1152,10 @@ fn merge_system_logs(local: &Value, remote: &Value) -> Vec<Value> {
             }
             let mut dummy_conflicts = 0;
             if let Some(prev) = by_id.remove(&id) {
-                by_id.insert(id, pick_lww(prev, item.clone(), &["timestamp"], &mut dummy_conflicts));
+                by_id.insert(
+                    id,
+                    pick_lww(prev, item.clone(), &["timestamp"], &mut dummy_conflicts),
+                );
             } else {
                 by_id.insert(id, item.clone());
             }
@@ -987,7 +1190,10 @@ fn canonical_content_fingerprint(snapshot: &Value) -> String {
 /// - **Idempotent**:  `merge(A, A).snapshot == merge(A, A)` (and zero changes on re-merge)
 /// - **Zero Overwrite & Zero Double-Counting**: Subject attendance counters are reconstructed from
 ///   each subject's manual baseline offset + exact sum of merged deduplicated `attendance_logs`.
-pub fn merge_workspace_snapshots(local: &Value, remote: &Value) -> Result<MergeWorkspaceResult, String> {
+pub fn merge_workspace_snapshots(
+    local: &Value,
+    remote: &Value,
+) -> Result<MergeWorkspaceResult, String> {
     let local_data = local.get("data").unwrap_or(local);
     let remote_data = remote.get("data").unwrap_or(remote);
     if !local_data.is_object() || !remote_data.is_object() {
@@ -1012,13 +1218,37 @@ pub fn merge_workspace_snapshots(local: &Value, remote: &Value) -> Result<MergeW
     let local_log_sums = sum_log_deltas_for_snapshot(local_data);
     let remote_log_sums = sum_log_deltas_for_snapshot(remote_data);
     let mut subjects_map: BTreeMap<String, SubjectWithBaseline> = BTreeMap::new();
-    collect_subjects(local_data, &local_log_sums, &tombstones, &mut subjects_map, &mut conflicts_resolved);
-    collect_subjects(remote_data, &remote_log_sums, &tombstones, &mut subjects_map, &mut conflicts_resolved);
+    collect_subjects(
+        local_data,
+        &local_log_sums,
+        &tombstones,
+        &mut subjects_map,
+        &mut conflicts_resolved,
+    );
+    collect_subjects(
+        remote_data,
+        &remote_log_sums,
+        &tombstones,
+        &mut subjects_map,
+        &mut conflicts_resolved,
+    );
 
     // 4. Attendance logs union by natural key `(subject_id, date, lowercase(type))` with LWW + tombstones
     let mut logs_map: BTreeMap<String, Value> = BTreeMap::new();
-    collect_attendance_logs(local_data, &subjects_map, &tombstones, &mut logs_map, &mut conflicts_resolved);
-    collect_attendance_logs(remote_data, &subjects_map, &tombstones, &mut logs_map, &mut conflicts_resolved);
+    collect_attendance_logs(
+        local_data,
+        &subjects_map,
+        &tombstones,
+        &mut logs_map,
+        &mut conflicts_resolved,
+    );
+    collect_attendance_logs(
+        remote_data,
+        &subjects_map,
+        &tombstones,
+        &mut logs_map,
+        &mut conflicts_resolved,
+    );
 
     // Recompute exact subject attendance totals = baseline_offset + sum(merged_logs)
     let mut merged_log_deltas: HashMap<String, (i64, i64, i64)> = HashMap::new();
@@ -1070,29 +1300,43 @@ pub fn merge_workspace_snapshots(local: &Value, remote: &Value) -> Result<MergeW
         val_str(a.get("date"))
             .cmp(&val_str(b.get("date")))
             .then_with(|| val_str(a.get("subject_id")).cmp(&val_str(b.get("subject_id"))))
-            .then_with(|| val_str(a.get("type")).to_lowercase().cmp(&val_str(b.get("type")).to_lowercase()))
+            .then_with(|| {
+                val_str(a.get("type"))
+                    .to_lowercase()
+                    .cmp(&val_str(b.get("type")).to_lowercase())
+            })
             .then_with(|| val_str(a.get("id")).cmp(&val_str(b.get("id"))))
     });
 
     // 5. Timetables (per-semester periods + natural-key slots with LWW + tombstones)
-    let (merged_timetables, merged_slot_count) =
-        merge_timetables(local_data, remote_data, &subjects_map, &tombstones, &mut conflicts_resolved);
-
-    // 6. Notes (LWW + tombstones)
-    let mut merged_notes = merge_id_collection(
+    let (merged_timetables, merged_slot_count) = merge_timetables(
         local_data,
         remote_data,
-        "notes",
-        "note",
-        &["updated_at", "created_at"],
+        &subjects_map,
+        &tombstones,
+        &mut conflicts_resolved,
+    );
+
+    // 6. Notes (LWW + tombstones)
+    let mut merged_notes = merge_notes_collection(
+        local_data,
+        remote_data,
         &tombstones,
         &mut conflicts_resolved,
     );
     merged_notes.sort_by(|a, b| {
-        let pa = a.get("is_pinned").and_then(|v| v.as_bool()).unwrap_or(false);
-        let pb = b.get("is_pinned").and_then(|v| v.as_bool()).unwrap_or(false);
+        let pa = a
+            .get("is_pinned")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        let pb = b
+            .get("is_pinned")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
         pb.cmp(&pa)
-            .then_with(|| cmp_timestamps(&item_ts(b, &["updated_at"]), &item_ts(a, &["updated_at"])))
+            .then_with(|| {
+                cmp_timestamps(&item_ts(b, &["updated_at"]), &item_ts(a, &["updated_at"]))
+            })
             .then_with(|| val_str(a.get("id")).cmp(&val_str(b.get("id"))))
     });
 
@@ -1112,8 +1356,12 @@ pub fn merge_workspace_snapshots(local: &Value, remote: &Value) -> Result<MergeW
     });
 
     // 8. Semester Results & Results Meta (LWW by semester + tombstones)
-    let (merged_results, merged_results_meta) =
-        merge_semester_results(local_data, remote_data, &tombstones, &mut conflicts_resolved);
+    let (merged_results, merged_results_meta) = merge_semester_results(
+        local_data,
+        remote_data,
+        &tombstones,
+        &mut conflicts_resolved,
+    );
 
     // 9. System logs union (latest 300)
     let merged_syslogs = merge_system_logs(local_data, remote_data);
@@ -1186,12 +1434,27 @@ fn merge_workspace_self_canonical(local_data: &Value) -> Value {
     let mut dummy = 0usize;
     let mut tombstones = BTreeMap::new();
     extract_tombstones(local_data, &mut tombstones);
-    let profile = local_data.get("user_profile").cloned().unwrap_or_else(|| json!({}));
+    let profile = local_data
+        .get("user_profile")
+        .cloned()
+        .unwrap_or_else(|| json!({}));
     let log_sums = sum_log_deltas_for_snapshot(local_data);
     let mut subjects_map = BTreeMap::new();
-    collect_subjects(local_data, &log_sums, &tombstones, &mut subjects_map, &mut dummy);
+    collect_subjects(
+        local_data,
+        &log_sums,
+        &tombstones,
+        &mut subjects_map,
+        &mut dummy,
+    );
     let mut logs_map = BTreeMap::new();
-    collect_attendance_logs(local_data, &subjects_map, &tombstones, &mut logs_map, &mut dummy);
+    collect_attendance_logs(
+        local_data,
+        &subjects_map,
+        &tombstones,
+        &mut logs_map,
+        &mut dummy,
+    );
 
     let mut merged_log_deltas: HashMap<String, (i64, i64, i64)> = HashMap::new();
     for log in logs_map.values() {
@@ -1211,7 +1474,10 @@ fn merge_workspace_self_canonical(local_data: &Value) -> Value {
         let final_att = (sub.base_att + la).max(final_med).max(0);
         let final_tot = (sub.base_tot + lt).max(final_att).max(0);
         let target = val_i64(sub.value.get("target"), default_target);
-        let pct = calc_pct((final_att - final_med).max(0), (final_tot - final_med).max(0));
+        let pct = calc_pct(
+            (final_att - final_med).max(0),
+            (final_tot - final_med).max(0),
+        );
         let status_msg = if (final_tot - final_med).max(0) == 0 {
             "No Classes Yet"
         } else if pct >= target as f64 {
@@ -1239,25 +1505,47 @@ fn merge_workspace_self_canonical(local_data: &Value) -> Value {
         val_str(a.get("date"))
             .cmp(&val_str(b.get("date")))
             .then_with(|| val_str(a.get("subject_id")).cmp(&val_str(b.get("subject_id"))))
-            .then_with(|| val_str(a.get("type")).to_lowercase().cmp(&val_str(b.get("type")).to_lowercase()))
+            .then_with(|| {
+                val_str(a.get("type"))
+                    .to_lowercase()
+                    .cmp(&val_str(b.get("type")).to_lowercase())
+            })
             .then_with(|| val_str(a.get("id")).cmp(&val_str(b.get("id"))))
     });
     let empty = json!({});
-    let (timetables, _) = merge_timetables(local_data, &empty, &subjects_map, &tombstones, &mut dummy);
-    let mut notes = merge_id_collection(local_data, &empty, "notes", "note", &["updated_at", "created_at"], &tombstones, &mut dummy);
+    let (timetables, _) =
+        merge_timetables(local_data, &empty, &subjects_map, &tombstones, &mut dummy);
+    let mut notes = merge_notes_collection(local_data, &empty, &tombstones, &mut dummy);
     notes.sort_by(|a, b| {
-        let pa = a.get("is_pinned").and_then(|v| v.as_bool()).unwrap_or(false);
-        let pb = b.get("is_pinned").and_then(|v| v.as_bool()).unwrap_or(false);
+        let pa = a
+            .get("is_pinned")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        let pb = b
+            .get("is_pinned")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
         pb.cmp(&pa)
-            .then_with(|| cmp_timestamps(&item_ts(b, &["updated_at"]), &item_ts(a, &["updated_at"])))
+            .then_with(|| {
+                cmp_timestamps(&item_ts(b, &["updated_at"]), &item_ts(a, &["updated_at"]))
+            })
             .then_with(|| val_str(a.get("id")).cmp(&val_str(b.get("id"))))
     });
-    let mut courses = merge_id_collection(local_data, &empty, "manual_courses", "manual_course", &["updated_at"], &tombstones, &mut dummy);
+    let mut courses = merge_id_collection(
+        local_data,
+        &empty,
+        "manual_courses",
+        "manual_course",
+        &["updated_at"],
+        &tombstones,
+        &mut dummy,
+    );
     courses.sort_by(|a, b| {
         cmp_timestamps(&item_ts(b, &["updated_at"]), &item_ts(a, &["updated_at"]))
             .then_with(|| val_str(a.get("id")).cmp(&val_str(b.get("id"))))
     });
-    let (results, results_meta) = merge_semester_results(local_data, &empty, &tombstones, &mut dummy);
+    let (results, results_meta) =
+        merge_semester_results(local_data, &empty, &tombstones, &mut dummy);
     let ts_arr: Vec<Value> = tombstones
         .iter()
         .map(|((entity, key), deleted_at)| json!({ "entity": entity, "key": key, "deleted_at": deleted_at }))
@@ -1277,9 +1565,14 @@ fn merge_workspace_self_canonical(local_data: &Value) -> Value {
 }
 
 /// JSON string entrypoint exposed via UniFFI so Android (Kotlin) & Desktop share the exact same merge logic.
-pub fn merge_workspace_snapshots_json(local_json: &str, remote_json: &str) -> Result<String, String> {
-    let local: Value = serde_json::from_str(local_json).map_err(|e| format!("Invalid local snapshot JSON: {}", e))?;
-    let remote: Value = serde_json::from_str(remote_json).map_err(|e| format!("Invalid remote snapshot JSON: {}", e))?;
+pub fn merge_workspace_snapshots_json(
+    local_json: &str,
+    remote_json: &str,
+) -> Result<String, String> {
+    let local: Value = serde_json::from_str(local_json)
+        .map_err(|e| format!("Invalid local snapshot JSON: {}", e))?;
+    let remote: Value = serde_json::from_str(remote_json)
+        .map_err(|e| format!("Invalid remote snapshot JSON: {}", e))?;
     let merged = merge_workspace_snapshots(&local, &remote)?;
     serde_json::to_string(&merged).map_err(|e| e.to_string())
 }
@@ -1416,16 +1709,19 @@ mod tests {
         // Phone goes offline: marks 2026-11-27 Present (+1/+1 -> 13/15) and adds a phone note
         phone["subjects"][0]["attended"] = json!(13);
         phone["subjects"][0]["total"] = json!(15);
-        phone["attendance_logs"].as_array_mut().unwrap().push(json!({
-            "id": "log-phone",
-            "subject_id": "sub-ds",
-            "subject_name": "Data Structures",
-            "date": "2026-11-27",
-            "status": "present",
-            "type": "class::09:00 AM",
-            "semester": 3,
-            "timestamp": "2026-11-27T09:10:00Z"
-        }));
+        phone["attendance_logs"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({
+                "id": "log-phone",
+                "subject_id": "sub-ds",
+                "subject_name": "Data Structures",
+                "date": "2026-11-27",
+                "status": "present",
+                "type": "class::09:00 AM",
+                "semester": 3,
+                "timestamp": "2026-11-27T09:10:00Z"
+            }));
         phone["notes"].as_array_mut().unwrap().push(json!({
             "id": "note-phone",
             "title": "Bus Reminder",
@@ -1440,24 +1736,30 @@ mod tests {
         laptop["subjects"][0]["credits"] = json!(3);
         laptop["subjects"][0]["syllabus"] = json!("Trees, Graphs, DP");
         laptop["subjects"][0]["updated_at"] = json!("2026-11-27T10:30:00Z");
-        laptop["attendance_logs"].as_array_mut().unwrap().push(json!({
-            "id": "log-laptop",
-            "subject_id": "sub-ds",
-            "subject_name": "Data Structures",
-            "date": "2026-11-28",
-            "status": "absent",
-            "type": "class::10:00 AM",
-            "semester": 3,
-            "timestamp": "2026-11-28T10:05:00Z"
-        }));
-        laptop["semester_results"].as_array_mut().unwrap().push(json!({
-            "semester": 2,
-            "semester_label": "Semester 2",
-            "sgpa": "9.10",
-            "total_credits": 25,
-            "subjects": [{ "code": "BS112", "name": "Math II", "total_marks": 91 }],
-            "updated_at": "2026-11-27T10:35:00Z"
-        }));
+        laptop["attendance_logs"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({
+                "id": "log-laptop",
+                "subject_id": "sub-ds",
+                "subject_name": "Data Structures",
+                "date": "2026-11-28",
+                "status": "absent",
+                "type": "class::10:00 AM",
+                "semester": 3,
+                "timestamp": "2026-11-28T10:05:00Z"
+            }));
+        laptop["semester_results"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({
+                "semester": 2,
+                "semester_label": "Semester 2",
+                "sgpa": "9.10",
+                "total_credits": 25,
+                "subjects": [{ "code": "BS112", "name": "Math II", "total_marks": 91 }],
+                "updated_at": "2026-11-27T10:35:00Z"
+            }));
 
         let res = merge_workspace_snapshots(&laptop, &phone).unwrap();
         assert!(res.changed_from_local);
@@ -1480,26 +1782,32 @@ mod tests {
 
         // Phone marks 2026-11-27 09:00 AM as ABSENT at 10:00Z (with timezone +05:30 = 15:30+05:30)
         phone["subjects"][0]["total"] = json!(15);
-        phone["attendance_logs"].as_array_mut().unwrap().push(json!({
-            "id": "log-p",
-            "subject_id": "sub-ds",
-            "date": "2026-11-27",
-            "status": "absent",
-            "type": "class::09:00 AM",
-            "timestamp": "2026-11-27T15:30:00+05:30"
-        }));
+        phone["attendance_logs"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({
+                "id": "log-p",
+                "subject_id": "sub-ds",
+                "date": "2026-11-27",
+                "status": "absent",
+                "type": "class::09:00 AM",
+                "timestamp": "2026-11-27T15:30:00+05:30"
+            }));
 
         // Laptop corrects same class to PRESENT 5 minutes later (10:05:00Z)
         laptop["subjects"][0]["attended"] = json!(13);
         laptop["subjects"][0]["total"] = json!(15);
-        laptop["attendance_logs"].as_array_mut().unwrap().push(json!({
-            "id": "log-l",
-            "subject_id": "sub-ds",
-            "date": "2026-11-27",
-            "status": "present",
-            "type": "class::09:00 AM",
-            "timestamp": "2026-11-27T10:05:00Z"
-        }));
+        laptop["attendance_logs"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({
+                "id": "log-l",
+                "subject_id": "sub-ds",
+                "date": "2026-11-27",
+                "status": "present",
+                "type": "class::09:00 AM",
+                "timestamp": "2026-11-27T10:05:00Z"
+            }));
 
         let res = merge_workspace_snapshots(&phone, &laptop).unwrap();
         let logs = res.snapshot["attendance_logs"].as_array().unwrap();
@@ -1530,8 +1838,14 @@ mod tests {
         ]);
 
         let merged = merge_workspace_snapshots(&laptop, &phone).unwrap();
-        assert!(merged.snapshot["notes"].as_array().unwrap().is_empty(), "tombstone must delete stale note");
-        assert_eq!(merged.snapshot["attendance_logs"].as_array().unwrap().len(), 1);
+        assert!(
+            merged.snapshot["notes"].as_array().unwrap().is_empty(),
+            "tombstone must delete stale note"
+        );
+        assert_eq!(
+            merged.snapshot["attendance_logs"].as_array().unwrap().len(),
+            1
+        );
         assert_eq!(merged.snapshot["subjects"][0]["attended"], 11);
         assert_eq!(merged.snapshot["subjects"][0]["total"], 13);
 
@@ -1542,7 +1856,54 @@ mod tests {
 
         let resurrected = merge_workspace_snapshots(&laptop_resurrect, &phone).unwrap();
         assert_eq!(resurrected.snapshot["notes"].as_array().unwrap().len(), 1);
-        assert_eq!(resurrected.snapshot["notes"][0]["content"], "Updated after delete");
+        assert_eq!(
+            resurrected.snapshot["notes"][0]["content"],
+            "Updated after delete"
+        );
+    }
+
+    #[test]
+    fn test_note_archive_state_merges_independently_from_content_edits() {
+        let mut archived_device = base_snapshot("2026-11-27T12:00:00Z");
+        archived_device["notes"][0]["is_archived"] = json!(true);
+        archived_device["notes"][0]["archive_updated_at"] = json!("2026-11-27T12:00:00Z");
+        archived_device["notes"][0]["updated_at"] = json!("2026-11-27T12:00:00Z");
+
+        // A device that has not received the archive event later edits note content.
+        // The newer content wins, while its older archive state must not restore the note.
+        let mut stale_device = base_snapshot("2026-11-27T13:00:00Z");
+        stale_device["notes"][0]["content"] = json!("New content from offline device");
+        stale_device["notes"][0]["updated_at"] = json!("2026-11-27T13:00:00Z");
+        stale_device["notes"][0]["is_archived"] = json!(false);
+        stale_device["notes"][0]["archive_updated_at"] = json!("2026-11-27T11:00:00Z");
+
+        let merged_ab = merge_workspace_snapshots(&archived_device, &stale_device).unwrap();
+        let merged_ba = merge_workspace_snapshots(&stale_device, &archived_device).unwrap();
+        assert_eq!(
+            merged_ab.snapshot, merged_ba.snapshot,
+            "archive merge remains commutative"
+        );
+        assert_eq!(
+            merged_ab.snapshot["notes"][0]["content"],
+            "New content from offline device"
+        );
+        assert_eq!(merged_ab.snapshot["notes"][0]["is_archived"], true);
+        assert_eq!(
+            merged_ab.snapshot["notes"][0]["archive_updated_at"],
+            "2026-11-27T12:00:00Z"
+        );
+
+        // A later explicit restore wins even when merged with the old archived copy.
+        let mut restored_device = stale_device.clone();
+        restored_device["notes"][0]["is_archived"] = json!(false);
+        restored_device["notes"][0]["archive_updated_at"] = json!("2026-11-27T14:00:00Z");
+        restored_device["notes"][0]["updated_at"] = json!("2026-11-27T14:00:00Z");
+        let restored = merge_workspace_snapshots(&merged_ab.snapshot, &restored_device).unwrap();
+        assert_eq!(restored.snapshot["notes"][0]["is_archived"], false);
+        assert_eq!(
+            restored.snapshot["notes"][0]["archive_updated_at"],
+            "2026-11-27T14:00:00Z"
+        );
     }
 
     #[test]
@@ -1577,7 +1938,10 @@ mod tests {
         b["tombstones"] = json!([
             { "entity": "attendance_log", "key": "log-1", "deleted_at": "2026-11-27T10:30:00Z" }
         ]);
-        b["attendance_logs"].as_array_mut().unwrap().retain(|l| l["id"] != "log-1");
+        b["attendance_logs"]
+            .as_array_mut()
+            .unwrap()
+            .retain(|l| l["id"] != "log-1");
         b["subjects"][0]["attended"] = json!(11);
         b["subjects"][0]["total"] = json!(14);
 
@@ -1604,18 +1968,30 @@ mod tests {
         // 1. Commutativity: merge(A, B) == merge(B, A)
         let ab = merge_workspace_snapshots(&a, &b).unwrap();
         let ba = merge_workspace_snapshots(&b, &a).unwrap();
-        assert_eq!(ab.snapshot, ba.snapshot, "merge MUST be strictly commutative");
+        assert_eq!(
+            ab.snapshot, ba.snapshot,
+            "merge MUST be strictly commutative"
+        );
 
         // 2. Idempotency: merge(AB, AB) == AB and changed_from_local == false
         let ab_idem = merge_workspace_snapshots(&ab.snapshot, &ab.snapshot).unwrap();
-        assert_eq!(ab.snapshot, ab_idem.snapshot, "merge MUST be strictly idempotent");
-        assert!(!ab_idem.changed_from_local, "self-merge must report zero changes");
+        assert_eq!(
+            ab.snapshot, ab_idem.snapshot,
+            "merge MUST be strictly idempotent"
+        );
+        assert!(
+            !ab_idem.changed_from_local,
+            "self-merge must report zero changes"
+        );
 
         // 3. Associativity: merge(merge(A, B), C) == merge(A, merge(B, C))
         let ab_c = merge_workspace_snapshots(&ab.snapshot, &c).unwrap();
         let bc = merge_workspace_snapshots(&b, &c).unwrap();
         let a_bc = merge_workspace_snapshots(&a, &bc.snapshot).unwrap();
-        assert_eq!(ab_c.snapshot, a_bc.snapshot, "merge MUST be strictly associative");
+        assert_eq!(
+            ab_c.snapshot, a_bc.snapshot,
+            "merge MUST be strictly associative"
+        );
 
         // Verify expected merged totals:
         // baseline = 10/12/0; surviving logs = log-2 (P), log-a (P), log-b (A), log-c (M: +1/+1/+1)

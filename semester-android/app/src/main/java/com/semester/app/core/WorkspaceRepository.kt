@@ -9,7 +9,6 @@ import com.semester.app.network.IpuPortalClient
 import com.semester.app.network.IpuPortalFetchResult
 import com.semester.app.notifications.ScheduleAlertManager
 import com.semester.app.sync.SyncScheduler
-import com.semester.app.widget.SemesterGlanceWidget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -80,11 +79,10 @@ class WorkspaceRepository private constructor(private val appContext: Context) {
 
     private fun notifyMutation(triggerCloudSync: Boolean = true) {
         _dataVersion.value = _dataVersion.value + 1L
-        // Coalesce widget redraws & alarm reschedules (350ms) so rapid taps finish in <1ms with zero contention
+        // Coalesce schedule alert rescheduling so rapid taps finish without contention.
         sideEffectJob?.cancel()
         sideEffectJob = ioScope.launch {
             delay(350L)
-            SemesterGlanceWidget.refreshAll(appContext)
             runCatching { ScheduleAlertManager.rescheduleToday(appContext) }
         }
         if (triggerCloudSync) {
@@ -525,6 +523,7 @@ class WorkspaceRepository private constructor(private val appContext: Context) {
             put("todos", todosArr)
             put("is_pinned", note.isPinned)
             put("is_archived", note.isArchived)
+            if (note.archiveUpdatedAt.isNotBlank()) put("archive_updated_at", note.archiveUpdatedAt)
             put("color", note.color)
             put("category", note.category)
         }

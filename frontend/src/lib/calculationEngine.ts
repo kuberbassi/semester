@@ -3,6 +3,8 @@
  * Centralized logic for attendance and grade calculations
  */
 
+import { getIpuGradePoints } from './ipuGrades';
+
 export class AttendanceCalculator {
     static calculatePercentage(attended: number, total: number): number {
         if (total === 0) return 0;
@@ -56,7 +58,8 @@ export class GradeCalculator {
         let weightedPoints = 0;
 
         courses.forEach(course => {
-            const credits = course.credits || 0;
+            const credits = Number(course.credits) || 0;
+            if (!Number.isFinite(credits) || credits <= 0) return;
             const gradePoint = this.gradeToPoint(course.grade || '');
             totalCredits += credits;
             weightedPoints += credits * gradePoint;
@@ -66,24 +69,23 @@ export class GradeCalculator {
     }
 
     static calculateCGPA(semesters: Array<Array<{ credits?: number; grade?: string }>>): number {
-        let totalSGPA = 0;
-        let count = 0;
+        let totalCredits = 0;
+        let weightedPoints = 0;
 
         semesters.forEach(semester => {
-            const sgpa = this.calculateSGPA(semester);
-            if (sgpa > 0) {
-                totalSGPA += sgpa;
-                count++;
-            }
+            semester.forEach(course => {
+                const credits = Number(course.credits) || 0;
+                if (!Number.isFinite(credits) || credits <= 0) return;
+
+                totalCredits += credits;
+                weightedPoints += credits * this.gradeToPoint(course.grade || '');
+            });
         });
 
-        return count > 0 ? totalSGPA / count : 0;
+        return totalCredits > 0 ? weightedPoints / totalCredits : 0;
     }
 
     private static gradeToPoint(grade: string): number {
-        const grades: { [key: string]: number } = {
-            'O': 10, 'A+': 9, 'A': 8, 'B+': 7, 'B': 6, 'C+': 5, 'C': 4, 'P': 4, 'F': 0
-        };
-        return grades[grade] || 0;
+        return getIpuGradePoints(grade);
     }
 }

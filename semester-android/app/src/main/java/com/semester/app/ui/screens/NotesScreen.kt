@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,6 +32,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.EventNote
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.CalendarMonth
@@ -39,7 +41,7 @@ import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.EventNote
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -72,6 +74,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.text.HtmlCompat
 import com.semester.app.core.NoteTodoItem
 import com.semester.app.core.WorkspaceNote
 import com.semester.app.core.WorkspaceRepository
@@ -84,6 +87,7 @@ import com.semester.app.ui.components.GlassSecondaryButton
 import com.semester.app.ui.components.GradientButton
 import com.semester.app.ui.components.LocalChromeScroll
 import com.semester.app.ui.components.RubberSegment
+import com.semester.app.ui.components.RichNoteEditor
 import com.semester.app.ui.components.ScrollForwardHint
 import com.semester.app.ui.components.SegmentOption
 import com.semester.app.ui.components.StudioPillChip
@@ -120,9 +124,21 @@ fun NotesScreen(
     var search by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(NoteFilter.ALL) }
     var editingNote by remember { mutableStateOf<WorkspaceNote?>(null) }
+    var viewingChecklist by remember { mutableStateOf<WorkspaceNote?>(null) }
 
     fun loadNotes() {
         scope.launch { notes = repo.getNotes() }
+    }
+
+    fun toggleNoteItem(note: WorkspaceNote, todoId: String) {
+        val updated = note.copy(todos = note.todos.map {
+            if (it.id == todoId) it.copy(completed = !it.completed) else it
+        })
+        if (viewingChecklist?.id == note.id) viewingChecklist = updated
+        scope.launch {
+            repo.saveNote(updated)
+            loadNotes()
+        }
     }
 
     LaunchedEffect(dataVersion) { loadNotes() }
@@ -314,7 +330,7 @@ fun NotesScreen(
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 GradientButton(
                                     text = "Exam Datesheet",
-                                    icon = Icons.Rounded.EventNote,
+                                    icon = Icons.AutoMirrored.Rounded.EventNote,
                                     onClick = {
                                         haptics.focusSnap()
                                         editingNote = WorkspaceNote(
@@ -345,17 +361,11 @@ fun NotesScreen(
                         note = note,
                         onClick = {
                             haptics.crownTick()
-                            editingNote = note
+                            if (note.isTodo) viewingChecklist = note else editingNote = note
                         },
                         onToggleTodo = { todoId ->
                             haptics.crownTick()
-                            val updatedTodos = note.todos.map {
-                                if (it.id == todoId) it.copy(completed = !it.completed) else it
-                            }
-                            scope.launch {
-                                repo.saveNote(note.copy(todos = updatedTodos))
-                                loadNotes()
-                            }
+                            toggleNoteItem(note, todoId)
                         },
                         onTogglePin = {
                             haptics.crownTick()
@@ -368,6 +378,18 @@ fun NotesScreen(
                 }
             }
         }
+    }
+
+    viewingChecklist?.let { note ->
+        NoteChecklistDetailSheet(
+            note = note,
+            onDismiss = { viewingChecklist = null },
+            onEdit = {
+                viewingChecklist = null
+                editingNote = note
+            },
+            onToggleTodo = { todoId -> toggleNoteItem(note, todoId) },
+        )
     }
 
     editingNote?.let { draft ->
@@ -471,7 +493,7 @@ private fun NoteGlassCard(
 
             if (note.isTodo && note.todos.isNotEmpty()) {
                 val sortedTodos = remember(note.todos, isExam) {
-                    if (isExam) note.todos.sortedWith(compareBy<NoteTodoItem> { it.completed }.thenBy { it.examDate.ifBlank { "9999-99-99" } })
+                    if (isExam) sortExamTodoItems(note.todos)
                     else note.todos
                 }
                 sortedTodos.take(6).forEach { item ->
@@ -531,13 +553,154 @@ private fun NoteGlassCard(
                 }
             } else if (note.content.isNotBlank()) {
                 Text(
-                    text = note.content,
+                    text = notePreviewText(note.content),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 4,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NoteChecklistDetailSheet(
+    note: WorkspaceNote,
+    onDismiss: () -> Unit,
+    onEdit: () -> Unit,
+    onToggleTodo: (String) -> Unit,
+) {
+    val isExam = note.isExamMode || note.todos.any { it.examDate.isNotBlank() }
+    val sortedItems = remember(note.todos, isExam) {
+        if (isExam) sortExamTodoItems(note.todos) else note.todos
+    }
+    val pendingCount = note.todos.count { !it.completed }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(
+                    imageVector = if (isExam) Icons.AutoMirrored.Rounded.EventNote else Icons.Rounded.Checklist,
+                    contentDescription = null,
+                    tint = if (isExam) SemesterColors.BrandCyan else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(24.dp),
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = note.title.ifBlank { if (isExam) "Exam Datesheet" else "Checklist" },
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = if (isExam) "$pendingCount upcoming · ${note.todos.size} dates" else "$pendingCount remaining · ${note.todos.size} items",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Close checklist")
+                }
+            }
+
+            if (sortedItems.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .liquidGlass(shape = RoundedCornerShape(18.dp))
+                        .padding(22.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = if (isExam) "No exam dates yet. Edit the datesheet to add one." else "This checklist is empty. Edit it to add an item.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 440.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    items(sortedItems, key = { it.id }) { item ->
+                        val badge = if (isExam) examCountdownBadge(item.examDate, item.completed) else null
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainer)
+                                .clickable { onToggleTodo(item.id) }
+                                .padding(horizontal = 12.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(
+                                imageVector = if (item.completed) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank,
+                                contentDescription = if (item.completed) "Mark incomplete" else "Mark complete",
+                                tint = if (item.completed) SemesterColors.SafeEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(21.dp),
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (isExam && item.subject.isNotBlank()) item.subject else item.text.ifBlank { "Untitled item" },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (item.completed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                                    textDecoration = if (item.completed) TextDecoration.LineThrough else TextDecoration.None,
+                                )
+                                if (isExam) {
+                                    val details = buildList {
+                                        if (item.text.isNotBlank() && !item.text.equals(item.subject, true)) add(item.text)
+                                        if (item.examDate.isNotBlank()) add(formatPrettyDate(item.examDate))
+                                    }.joinToString(" · ")
+                                    if (details.isNotBlank()) {
+                                        Text(details, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                            if (badge != null) {
+                                Surface(color = badge.second.copy(alpha = 0.16f), shape = CircleShape) {
+                                    Text(
+                                        text = badge.first,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = badge.second,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            GradientButton(
+                text = if (isExam) "Edit Datesheet" else "Edit Checklist",
+                icon = Icons.Rounded.Edit,
+                onClick = onEdit,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }
@@ -557,6 +720,7 @@ private fun NoteEditorSheet(
     var title by remember(initial.id) { mutableStateOf(initial.title) }
     var content by remember(initial.id) { mutableStateOf(initial.content) }
     var isTodo by remember(initial.id) { mutableStateOf(initial.isTodo) }
+    var isEditing by remember(initial.id) { mutableStateOf(initial.id.isBlank() || initial.isTodo) }
     var examMode by remember(initial.id) {
         mutableStateOf(initial.isExamMode || initial.todos.any { it.examDate.isNotBlank() })
     }
@@ -564,7 +728,8 @@ private fun NoteEditorSheet(
     var isArchived by remember(initial.id) { mutableStateOf(initial.isArchived) }
     var color by remember(initial.id) { mutableStateOf(initial.color) }
     var todos by remember(initial.id) {
-        mutableStateOf(initial.todos.filter { it.text.isNotBlank() || it.subject.isNotBlank() || it.examDate.isNotBlank() })
+        val savedTodos = initial.todos.filter { it.text.isNotBlank() || it.subject.isNotBlank() || it.examDate.isNotBlank() }
+        mutableStateOf(if (initial.isExamMode || savedTodos.any { it.examDate.isNotBlank() }) sortExamTodoItems(savedTodos) else savedTodos)
     }
 
     // Normal checklist input
@@ -572,7 +737,7 @@ private fun NoteEditorSheet(
 
     // Exam Mode inputs (Subject + Date + optional Exam Type)
     var examSubject by remember { mutableStateOf("") }
-    var examDateIso by remember { mutableStateOf(WorkspaceRepository.todayIsoDate()) }
+    var examDateIso by remember { mutableStateOf(defaultExamDateIso()) }
     var examLabel by remember { mutableStateOf("End-Sem") }
 
     val colorOptions = listOf(
@@ -621,7 +786,7 @@ private fun NoteEditorSheet(
             subject = subj,
             examDate = examDateIso.trim(),
         )
-        todos = next.sortedBy { it.examDate.ifBlank { "9999-99-99" } }
+        todos = sortExamTodoItems(next)
         examSubject = ""
         haptics.attendanceSuccess()
     }
@@ -658,28 +823,31 @@ private fun NoteEditorSheet(
                     fontWeight = FontWeight.Bold,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    IconButton(onClick = { haptics.crownTick(); isPinned = !isPinned }) {
+                    IconButton(onClick = { haptics.crownTick(); isPinned = !isPinned; isEditing = true }) {
                         Icon(Icons.Rounded.PushPin, contentDescription = "Pin", tint = if (isPinned) SemesterColors.WarningAmber else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    IconButton(onClick = { haptics.crownTick(); isArchived = !isArchived }) {
+                    IconButton(onClick = { haptics.crownTick(); isArchived = !isArchived; isEditing = true }) {
                         Icon(Icons.Rounded.Archive, contentDescription = "Archive", tint = if (isArchived) SemesterColors.BrandCobalt else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
 
-            RubberSegment(
-                options = listOf(
-                    SegmentOption(false, "Note"),
-                    SegmentOption(true, "Checklist"),
-                ),
-                selected = isTodo,
-                onSelect = { wantTodo ->
-                    haptics.crownTick()
-                    isTodo = wantTodo
-                },
-                fillWidth = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            if (isEditing || isTodo) {
+                RubberSegment(
+                    options = listOf(
+                        SegmentOption(false, "Note"),
+                        SegmentOption(true, "Checklist"),
+                    ),
+                    selected = isTodo,
+                    onSelect = { wantTodo ->
+                        haptics.crownTick()
+                        isTodo = wantTodo
+                        isEditing = true
+                    },
+                    fillWidth = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
 
             // Exam Mode Toggle Card (when in Checklist mode)
             if (isTodo) {
@@ -707,24 +875,20 @@ private fun NoteEditorSheet(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.EventNote,
+                            imageVector = Icons.AutoMirrored.Rounded.EventNote,
                             contentDescription = null,
                             tint = if (examMode) SemesterColors.BrandCyanSoft else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(20.dp),
                         )
-                        Column {
-                            Text(
-                                text = "Exam / Practical Mode",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                text = "Add subject dates • Auto alerts 1 day before & morning of exam",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                        Text(
+                            text = if (examMode) "Exam Mode · Sort by date and get reminders" else "Enable exam dates and reminders",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                     Switch(
                         checked = examMode,
@@ -737,39 +901,44 @@ private fun NoteEditorSheet(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Tag", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                colorOptions.forEach { (key, swatch) ->
-                    val active = color.equals(key, ignoreCase = true)
-                    Box(
-                        modifier = Modifier
-                            .size(24.dp)
-                            .clip(CircleShape)
-                            .background(if (key.isEmpty()) MaterialTheme.colorScheme.surfaceContainerHigh else swatch.copy(alpha = 0.85f))
-                            .border(
-                                width = if (active) 2.2.dp else 1.dp,
-                                color = if (active) MaterialTheme.colorScheme.onSurface else swatch.copy(alpha = 0.5f),
-                                shape = CircleShape,
-                            )
-                            .clickable {
-                                haptics.crownTick()
-                                color = key
-                            },
-                    )
+            if (isEditing && !examMode) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Tag", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    colorOptions.forEach { (key, swatch) ->
+                        val active = color.equals(key, ignoreCase = true)
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(if (key.isEmpty()) MaterialTheme.colorScheme.surfaceContainerHigh else swatch.copy(alpha = 0.85f))
+                                .border(
+                                    width = if (active) 2.2.dp else 1.dp,
+                                    color = if (active) MaterialTheme.colorScheme.onSurface else swatch.copy(alpha = 0.5f),
+                                    shape = CircleShape,
+                                )
+                                .clickable {
+                                    haptics.crownTick()
+                                    color = key
+                                },
+                        )
+                    }
                 }
             }
 
-            OutlinedTextField(
-                value = title,
-                onValueChange = { title = it },
-                label = { Text(if (isTodo && examMode) "Datesheet Title (e.g. End-Sem / Practicals)" else "Title") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            if (!examMode) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("Title") },
+                    singleLine = true,
+                    readOnly = !isTodo && !isEditing,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
 
             if (isTodo) {
                 if (examMode) {
@@ -886,7 +1055,7 @@ private fun NoteEditorSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontWeight = FontWeight.Bold,
                         )
-                        todos.forEach { item ->
+                        (if (examMode) sortExamTodoItems(todos) else todos).forEach { item ->
                             val badge = examCountdownBadge(item.examDate, item.completed)
                             Row(
                                 modifier = Modifier
@@ -963,12 +1132,11 @@ private fun NoteEditorSheet(
                     }
                 }
             } else {
-                OutlinedTextField(
-                    value = content,
-                    onValueChange = { content = it },
-                    label = { Text("Note Content") },
-                    minLines = 4,
-                    maxLines = 10,
+                RichNoteEditor(
+                    content = content,
+                    editable = isEditing,
+                    textColor = MaterialTheme.colorScheme.onSurface,
+                    onContentChange = { content = it },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -983,20 +1151,29 @@ private fun NoteEditorSheet(
                     )
                 }
                 GradientButton(
-                    text = if (isTodo && examMode) "Save Datesheet" else "Save",
+                    text = when {
+                        !isTodo && !isEditing -> "Edit Note"
+                        isTodo && examMode -> "Save Datesheet"
+                        else -> "Save"
+                    },
                     onClick = {
+                        if (!isTodo && !isEditing) {
+                            isEditing = true
+                            haptics.crownTick()
+                            return@GradientButton
+                        }
                         // Auto-include any pending typed text/exam before saving so zero input is ever lost!
                         var finalTodos = todos
                         if (isTodo && !examMode && newTodoText.isNotBlank()) {
                             finalTodos = finalTodos + NoteTodoItem(UUID.randomUUID().toString(), newTodoText.trim(), false)
                         } else if (isTodo && examMode && examSubject.isNotBlank()) {
-                            finalTodos = (finalTodos + NoteTodoItem(
+                            finalTodos = sortExamTodoItems(finalTodos + NoteTodoItem(
                                 id = UUID.randomUUID().toString(),
                                 text = examLabel.trim().ifBlank { "Exam" },
                                 completed = false,
                                 subject = examSubject.trim(),
                                 examDate = examDateIso.trim(),
-                            )).sortedBy { it.examDate.ifBlank { "9999-99-99" } }
+                            ))
                         }
                         onSave(
                             initial.copy(
@@ -1006,6 +1183,7 @@ private fun NoteEditorSheet(
                                 todos = finalTodos,
                                 isPinned = isPinned,
                                 isArchived = isArchived,
+                                archiveUpdatedAt = if (isArchived != initial.isArchived) java.time.Instant.now().toString() else initial.archiveUpdatedAt,
                                 color = color,
                                 category = if (isTodo && examMode) "exam" else "",
                             ),
@@ -1018,6 +1196,16 @@ private fun NoteEditorSheet(
     }
 }
 
+private fun notePreviewText(content: String): String = HtmlCompat
+    .fromHtml(content, HtmlCompat.FROM_HTML_MODE_COMPACT)
+    .toString()
+    .replace("\uFFFC", "[image]")
+    .trim()
+
+private fun defaultExamDateIso(): String = Calendar.getInstance().apply {
+    add(Calendar.DAY_OF_YEAR, 3)
+}.time.let { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(it) }
+
 private fun formatPrettyDate(iso: String): String {
     if (iso.isBlank()) return "Pick Date"
     return runCatching {
@@ -1025,6 +1213,15 @@ private fun formatPrettyDate(iso: String): String {
         if (parsed != null) SimpleDateFormat("EEE, dd MMM", Locale.ENGLISH).format(parsed) else iso
     }.getOrDefault(iso)
 }
+
+private fun sortExamTodoItems(items: List<NoteTodoItem>): List<NoteTodoItem> =
+    items.withIndex()
+        .sortedWith(
+            compareBy<IndexedValue<NoteTodoItem>> { it.value.completed }
+                .thenBy { it.value.examDate.ifBlank { "9999-99-99" } }
+                .thenBy { it.index },
+        )
+        .map { it.value }
 
 private fun examCountdownBadge(examDateIso: String, completed: Boolean): Pair<String, Color>? {
     if (examDateIso.isBlank()) return null

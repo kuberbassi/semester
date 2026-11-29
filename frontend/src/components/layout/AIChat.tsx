@@ -82,6 +82,7 @@ const AIChat: React.FC = () => {
     const [isOpen, setIsOpen] = useState(false);
     const [expanded, setExpanded] = useState(false);
     const [messages, setMessages] = useState<ChatMessage[]>([]);
+    const userMessageSequence = useRef(0);
     const [input, setInput] = useState('');
     const [isTyping, setIsTyping] = useState(false);
     const [menuOpen, setMenuOpen] = useState(false);
@@ -155,7 +156,7 @@ const AIChat: React.FC = () => {
         const msg = (text ?? input).trim();
         if (!msg || isTyping) return;
         setMenuOpen(false);
-        const userMsg: ChatMessage = { id: Date.now().toString(), role: 'user', content: msg, timestamp: new Date() };
+        const userMsg: ChatMessage = { id: `user-${++userMessageSequence.current}`, role: 'user', content: msg, timestamp: new Date() };
         const history = [...messages, userMsg];
         setMessages(history);
         setInput('');

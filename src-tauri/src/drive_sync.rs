@@ -1,5 +1,5 @@
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use base64::Engine as _;
@@ -7,7 +7,7 @@ use chrono::Utc;
 use rand::RngCore;
 use reqwest::Client;
 use semester_core::sync::merge_workspace_snapshots;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
@@ -16,7 +16,8 @@ use tokio::sync::{Mutex, Notify};
 use crate::db::DesktopDb;
 use crate::external;
 
-const DRIVE_BACKUP_QUERY: &str = "name contains 'semester_backup_' or name contains 'zenith_backup_'";
+const DRIVE_BACKUP_QUERY: &str =
+    "name contains 'semester_backup_' or name contains 'zenith_backup_'";
 const DRIVE_DEVICE_QUERY: &str = "name contains 'semester_device_'";
 const GOOGLE_TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
 const GOOGLE_USERINFO_URL: &str = "https://www.googleapis.com/oauth2/v3/userinfo";
@@ -72,11 +73,15 @@ pub fn device_state_filename(device_id: &str) -> String {
 }
 
 fn bundled_desktop_client_id() -> Option<&'static str> {
-    BUNDLED_DESKTOP_CLIENT_ID.map(str::trim).filter(|s| !s.is_empty())
+    BUNDLED_DESKTOP_CLIENT_ID
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
 }
 
 fn bundled_desktop_client_secret() -> Option<&'static str> {
-    BUNDLED_DESKTOP_CLIENT_SECRET.map(str::trim).filter(|s| !s.is_empty())
+    BUNDLED_DESKTOP_CLIENT_SECRET
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
 }
 
 /// Lossless 2-Way Google Drive Sync Coordinator (Per-Device Files + CRDT/LWW + Tombstones):
@@ -201,7 +206,10 @@ impl DriveSyncManager {
     /// Uses the app's private build-time Desktop OAuth client (never exposed in the UI or user DB).
     /// Each user signs into their own Google Account in their default browser, and tokens are
     /// encrypted locally via Windows DPAPI to access only that user's private Drive `appDataFolder`.
-    pub async fn start_google_oauth(&self, fallback_client_id: Option<&str>) -> Result<Value, String> {
+    pub async fn start_google_oauth(
+        &self,
+        fallback_client_id: Option<&str>,
+    ) -> Result<Value, String> {
         let cid_owned = bundled_desktop_client_id()
             .map(str::to_string)
             .or_else(|| {
@@ -235,7 +243,8 @@ impl DriveSyncManager {
 
         let mut sha = Sha256::new();
         sha.update(code_verifier.as_bytes());
-        let code_challenge = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(sha.finalize());
+        let code_challenge =
+            base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(sha.finalize());
 
         let mut state_bytes = [0u8; 16];
         rand::thread_rng().fill_bytes(&mut state_bytes);
@@ -292,7 +301,9 @@ impl DriveSyncManager {
             for pair in query.split('&') {
                 let mut it = pair.splitn(2, '=');
                 let k = it.next().unwrap_or("");
-                let v = urlencoding::decode(it.next().unwrap_or("")).unwrap_or_default().into_owned();
+                let v = urlencoding::decode(it.next().unwrap_or(""))
+                    .unwrap_or_default()
+                    .into_owned();
                 match k {
                     "code" => code = Some(v),
                     "state" => returned_state = Some(v),
@@ -326,7 +337,8 @@ impl DriveSyncManager {
         if !state_valid {
             return Err("OAuth state mismatch. Please retry sign-in.".to_string());
         }
-        let auth_code = code.ok_or_else(|| "No authorization code received from Google.".to_string())?;
+        let auth_code =
+            code.ok_or_else(|| "No authorization code received from Google.".to_string())?;
 
         let mut token_params = vec![
             ("client_id", cid.to_string()),
@@ -353,7 +365,10 @@ impl DriveSyncManager {
             .map_err(|e| format!("Invalid token response from Google: {}", e))?;
 
         if let Some(err) = token_json.get("error").and_then(|v| v.as_str()) {
-            let desc = token_json.get("error_description").and_then(|v| v.as_str()).unwrap_or(err);
+            let desc = token_json
+                .get("error_description")
+                .and_then(|v| v.as_str())
+                .unwrap_or(err);
             return Err(format!("Google sign-in could not be completed: {}", desc));
         }
 
@@ -366,13 +381,17 @@ impl DriveSyncManager {
             .get("refresh_token")
             .and_then(|v| v.as_str())
             .map(|s| s.to_string());
-        let expires_in = token_json.get("expires_in").and_then(|v| v.as_i64()).unwrap_or(3500);
+        let expires_in = token_json
+            .get("expires_in")
+            .and_then(|v| v.as_i64())
+            .unwrap_or(3500);
         let expires_at = Utc::now().timestamp() + expires_in - 60;
 
         let _ = self.db.delete_meta("google_client_secret");
         let _ = self.db.delete_meta("google_client_id");
         self.db.set_secret("google_access_token", &access_token)?;
-        self.db.set_meta("google_token_expires_at", &expires_at.to_string())?;
+        self.db
+            .set_meta("google_token_expires_at", &expires_at.to_string())?;
         if let Some(rt) = refresh_token {
             self.db.set_secret("google_refresh_token", &rt)?;
         }
@@ -424,7 +443,13 @@ impl DriveSyncManager {
             .ok_or_else(|| "Google Drive is not connected yet.".to_string())?;
         let client_id = bundled_desktop_client_id()
             .map(str::to_string)
-            .or_else(|| self.db.get_meta("google_client_id").ok().flatten().filter(|s| !s.is_empty()))
+            .or_else(|| {
+                self.db
+                    .get_meta("google_client_id")
+                    .ok()
+                    .flatten()
+                    .filter(|s| !s.is_empty())
+            })
             .ok_or_else(|| "Google Drive OAuth is not configured in this build.".to_string())?;
         let client_secret = bundled_desktop_client_secret()
             .map(str::to_string)
@@ -450,12 +475,19 @@ impl DriveSyncManager {
         let access_token = body
             .get("access_token")
             .and_then(|v| v.as_str())
-            .ok_or_else(|| "Google authorization expired. Please reconnect Google Drive.".to_string())?
+            .ok_or_else(|| {
+                "Google authorization expired. Please reconnect Google Drive.".to_string()
+            })?
             .to_string();
-        let expires_in = body.get("expires_in").and_then(|v| v.as_i64()).unwrap_or(3500);
+        let expires_in = body
+            .get("expires_in")
+            .and_then(|v| v.as_i64())
+            .unwrap_or(3500);
         self.db.set_secret("google_access_token", &access_token)?;
-        self.db
-            .set_meta("google_token_expires_at", &(Utc::now().timestamp() + expires_in - 60).to_string())?;
+        self.db.set_meta(
+            "google_token_expires_at",
+            &(Utc::now().timestamp() + expires_in - 60).to_string(),
+        )?;
         Ok(access_token)
     }
 
@@ -547,7 +579,9 @@ impl DriveSyncManager {
     /// 5. Creates a rolling point-in-time `semester_backup_*.json` snapshot on manual sync or every 30 min.
     pub async fn sync_two_way(&self, force_backup: bool) -> Result<Value, String> {
         if self.syncing.swap(true, Ordering::SeqCst) {
-            return Ok(json!({ "message": "Sync already in progress", "skipped": true, "merged": false }));
+            return Ok(
+                json!({ "message": "Sync already in progress", "skipped": true, "merged": false }),
+            );
         }
         let result = self.sync_two_way_inner(force_backup).await;
         self.syncing.store(false, Ordering::SeqCst);
@@ -580,7 +614,10 @@ impl DriveSyncManager {
         let status = resp.status();
         let body: Value = resp.json().await.map_err(|e| e.to_string())?;
         if !status.is_success() {
-            return Err(format!("Google Drive returned HTTP {} while checking peer devices.", status.as_u16()));
+            return Err(format!(
+                "Google Drive returned HTTP {} while checking peer devices.",
+                status.as_u16()
+            ));
         }
         Ok(body
             .get("files")
@@ -589,11 +626,18 @@ impl DriveSyncManager {
             .unwrap_or_default())
     }
 
-    async fn download_json_with_token(&self, access_token: &str, file_id: &str) -> Result<Value, String> {
+    async fn download_json_with_token(
+        &self,
+        access_token: &str,
+        file_id: &str,
+    ) -> Result<Value, String> {
         let safe_id = validate_drive_file_id(file_id)?;
         let resp = self
             .http
-            .get(format!("https://www.googleapis.com/drive/v3/files/{}", safe_id))
+            .get(format!(
+                "https://www.googleapis.com/drive/v3/files/{}",
+                safe_id
+            ))
             .bearer_auth(access_token)
             .query(&[("alt", "media")])
             .send()
@@ -611,12 +655,19 @@ impl DriveSyncManager {
             ));
         }
         if bytes.len() > MAX_DRIVE_BACKUP_BYTES {
-            return Err("Downloaded Drive sync payload exceeds maximum safe size (25 MB).".to_string());
+            return Err(
+                "Downloaded Drive sync payload exceeds maximum safe size (25 MB).".to_string(),
+            );
         }
         serde_json::from_slice::<Value>(&bytes).map_err(|e| format!("Invalid sync JSON: {}", e))
     }
 
-    async fn upload_multipart_file(&self, access_token: &str, filename: &str, content: &str) -> Result<String, String> {
+    async fn upload_multipart_file(
+        &self,
+        access_token: &str,
+        filename: &str,
+        content: &str,
+    ) -> Result<String, String> {
         let metadata = json!({
             "name": filename,
             "parents": ["appDataFolder"]
@@ -632,7 +683,10 @@ impl DriveSyncManager {
             .http
             .post("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart")
             .bearer_auth(access_token)
-            .header("Content-Type", format!("multipart/related; boundary={}", boundary))
+            .header(
+                "Content-Type",
+                format!("multipart/related; boundary={}", boundary),
+            )
             .body(body)
             .send()
             .await
@@ -645,7 +699,12 @@ impl DriveSyncManager {
             .map(str::to_string)
     }
 
-    async fn patch_media_file(&self, access_token: &str, file_id: &str, content: &str) -> Result<bool, String> {
+    async fn patch_media_file(
+        &self,
+        access_token: &str,
+        file_id: &str,
+        content: &str,
+    ) -> Result<bool, String> {
         let safe_id = validate_drive_file_id(file_id)?;
         let resp = self
             .http
@@ -724,7 +783,10 @@ impl DriveSyncManager {
             if validate_drive_file_id(peer_fid).is_err() {
                 continue;
             }
-            let peer_mod = peer.get("modifiedTime").and_then(|v| v.as_str()).unwrap_or("");
+            let peer_mod = peer
+                .get("modifiedTime")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
             let mod_key = format!("peer_mod_{}", peer_fid);
             let cached_mod = self.db.get_meta(&mod_key)?.unwrap_or_default();
             peers_checked += 1;
@@ -734,7 +796,9 @@ impl DriveSyncManager {
                 continue;
             }
 
-            let peer_payload = self.download_json_with_token(&access_token, peer_fid).await?;
+            let peer_payload = self
+                .download_json_with_token(&access_token, peer_fid)
+                .await?;
             let local_clone = local_payload.clone();
             let merge_res = tokio::task::spawn_blocking(move || {
                 merge_workspace_snapshots(&local_clone, &peer_payload)
@@ -772,8 +836,15 @@ impl DriveSyncManager {
                 .unwrap_or(true);
             if local_subs_empty {
                 if let Ok(backups) = self.list_backups().await {
-                    if let Some(latest_id) = backups.first().and_then(|b| b.get("id")).and_then(|v| v.as_str()) {
-                        if let Ok(backup_payload) = self.download_json_with_token(&access_token, latest_id).await {
+                    if let Some(latest_id) = backups
+                        .first()
+                        .and_then(|b| b.get("id"))
+                        .and_then(|v| v.as_str())
+                    {
+                        if let Ok(backup_payload) = self
+                            .download_json_with_token(&access_token, latest_id)
+                            .await
+                        {
                             let local_clone = local_payload.clone();
                             if let Ok(Ok(merge_res)) = tokio::task::spawn_blocking(move || {
                                 merge_workspace_snapshots(&local_clone, &backup_payload)
@@ -784,10 +855,12 @@ impl DriveSyncManager {
                                     let db_apply = Arc::clone(&self.db);
                                     let merged_snap = merge_res.snapshot;
                                     if let Ok(Ok((new_hash, new_payload))) =
-                                        tokio::task::spawn_blocking(move || -> Result<(String, Value), String> {
-                                            db_apply.apply_merged_snapshot(&merged_snap)?;
-                                            db_apply.compute_content_hash()
-                                        })
+                                        tokio::task::spawn_blocking(
+                                            move || -> Result<(String, Value), String> {
+                                                db_apply.apply_merged_snapshot(&merged_snap)?;
+                                                db_apply.compute_content_hash()
+                                            },
+                                        )
                                         .await
                                     {
                                         local_hash = new_hash;
@@ -807,7 +880,8 @@ impl DriveSyncManager {
         // This prevents fresh installs or empty devices from polluting Drive or creating empty backups.
         let local_is_empty = is_workspace_snapshot_empty(&local_payload);
         let prev_hash = self.db.get_meta("last_synced_hash")?.unwrap_or_default();
-        let needs_upload = !local_is_empty && (force_backup || merged_any || prev_hash != local_hash || my_file_id.is_none());
+        let needs_upload = !local_is_empty
+            && (force_backup || merged_any || prev_hash != local_hash || my_file_id.is_none());
 
         let mut uploaded = false;
         let mut active_file_id = my_file_id.clone().unwrap_or_default();
@@ -841,12 +915,15 @@ impl DriveSyncManager {
                 .and_then(|s| s.parse::<i64>().ok())
                 .unwrap_or(0);
             if force_backup || (now.timestamp() - last_snap_ts >= ROLLING_SNAPSHOT_INTERVAL_SECS) {
-                let snap_name = format!("semester_backup_{}.json", now.format("%Y-%m-%dT%H-%M-%SZ"));
+                let snap_name =
+                    format!("semester_backup_{}.json", now.format("%Y-%m-%dT%H-%M-%SZ"));
                 if let Ok(snap_id) = self
                     .upload_multipart_file(&access_token, &snap_name, &content)
                     .await
                 {
-                    let _ = self.db.set_meta("last_snapshot_at", &now.timestamp().to_string());
+                    let _ = self
+                        .db
+                        .set_meta("last_snapshot_at", &now.timestamp().to_string());
                     let _ = self.prune_old_backups(&access_token).await;
                     if force_backup {
                         active_file_id = snap_id;
@@ -955,13 +1032,14 @@ impl DriveSyncManager {
     pub async fn restore_backup(&self, file_id: &str) -> Result<Value, String> {
         let payload = self.download_backup(file_id).await?;
         let db = Arc::clone(&self.db);
-        let (res, new_hash) = tokio::task::spawn_blocking(move || -> Result<(Value, String), String> {
-            let imported = db.import_backup_json(&payload)?;
-            let (hash, _) = db.compute_content_hash()?;
-            Ok((imported, hash))
-        })
-        .await
-        .map_err(|e| e.to_string())??;
+        let (res, new_hash) =
+            tokio::task::spawn_blocking(move || -> Result<(Value, String), String> {
+                let imported = db.import_backup_json(&payload)?;
+                let (hash, _) = db.compute_content_hash()?;
+                Ok((imported, hash))
+            })
+            .await
+            .map_err(|e| e.to_string())??;
 
         self.dirty.store(false, Ordering::SeqCst);
         let _ = self.db.set_meta("last_synced_hash", &new_hash);
@@ -1038,6 +1116,9 @@ mod tests {
             device_state_filename("550e8400-e29b/../../evil"),
             "semester_device_550e8400-e29bevil.json"
         );
-        assert_eq!(device_state_filename("   "), "semester_device_desktop-default.json");
+        assert_eq!(
+            device_state_filename("   "),
+            "semester_device_desktop-default.json"
+        );
     }
 }

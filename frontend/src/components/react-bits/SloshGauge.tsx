@@ -25,7 +25,7 @@ export const SloshGauge: React.FC<SloshGaugeProps> = ({
   const clampedValue = Math.min(100, Math.max(0, value));
 
   useEffect(() => {
-    let ctx = gsap.context(() => {
+    const ctx = gsap.context(() => {
       let t = 0;
       const animate = () => {
         t += 0.04;

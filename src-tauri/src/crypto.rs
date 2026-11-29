@@ -181,7 +181,14 @@ pub fn mask_secret(secret: &str) -> String {
         return "••••••••".to_string();
     }
     let head: String = chars.iter().take(4).collect();
-    let tail: String = chars.iter().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect();
+    let tail: String = chars
+        .iter()
+        .rev()
+        .take(4)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
     format!("{}••••{}", head, tail)
 }
 

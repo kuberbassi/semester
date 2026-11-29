@@ -60,6 +60,9 @@ val hasReleaseSigning = releaseKeystoreFile != null &&
     releaseKeyAlias.isNotEmpty() &&
     releaseKeyPassword.isNotEmpty()
 
+val appVersionName = providers.gradleProperty("appVersion").orElse("1.0.0").get()
+val appVersionCode = providers.gradleProperty("versionCode").orElse("2").get().toInt()
+
 android {
     namespace = "com.semester.app"
     compileSdk = 36
@@ -68,8 +71,8 @@ android {
         applicationId = "com.semester.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.0.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
@@ -95,6 +98,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Keep phone smoke tests isolated from the production app and its local database.
+            applicationIdSuffix = ".debug"
+        }
         release {
             // Uses dedicated production release keystore when present; falls back to debug for external source builds
             signingConfig = if (hasReleaseSigning) {
@@ -147,15 +154,14 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.compose.animation:animation")
 
-    // Jetpack Glance (Home Screen Widget)
-    implementation("androidx.glance:glance-appwidget:1.1.1")
-    implementation("androidx.glance:glance-material3:1.1.1")
-
     // WorkManager (Background 2-Way Google Drive Sync)
     implementation("androidx.work:work-runtime-ktx:2.10.0")
 
     // OkHttp (Live IPU Portal + Google Drive REST + BYOK AI)
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+
+    // Google Play Services provides the familiar permissionless QR scanner UI; keep the local scanner as fallback.
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
 
     // Native Offline CameraX + ZXing QR Code Scanner (zero Google Play Services module download dependency)
     val cameraXVersion = "1.4.0"

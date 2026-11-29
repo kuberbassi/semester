@@ -77,6 +77,7 @@ import com.semester.app.ui.theme.LocalIsDarkTheme
 import com.semester.app.ui.theme.SemesterColors
 import com.semester.app.ui.theme.SemesterGradients
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.roundToInt
@@ -128,9 +129,12 @@ fun CollapsibleHorizontalSubjectsShelf(
         shownSubjects.firstOrNull { it.id == selectedSubjectId }?.id ?: shownSubjects.firstOrNull()?.id
     }
 
-    LaunchedEffect(activeId, shownSubjects) {
+    LaunchedEffect(activeId, shownSubjects, viewStyle) {
         val idx = shownSubjects.indexOfFirst { it.id == activeId }
         if (idx >= 0 && viewStyle == SubjectViewStyle.LIQUID) {
+            // Let the selected capsule finish resizing before moving the rail. Running both
+            // animations together changes item positions on every scroll frame and looks jittery.
+            delay(250)
             runCatching { railState.animateScrollToItem(idx) }
         }
     }
@@ -278,11 +282,13 @@ private fun DesktopLiquidAccordionCard(
     val (stopA, stopB) = SemesterColors.healthPair(subject.percentage, subject.target.toDouble(), hasData = subject.eligibleTotal > 0)
     val isCritical = subject.eligibleTotal > 0 && !subject.isSafe
     // Silky zero-overshoot curtain reveal: fixed-width inner content eliminates text reflow stutter at 120Hz
+    val targetWidth = if (isActive) 292.dp else 58.dp
     val animatedWidth by animateDpAsState(
-        targetValue = if (isActive) 292.dp else 58.dp,
+        targetValue = targetWidth,
         animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
         label = "accordionWidth",
     )
+    val isResizing = kotlin.math.abs(animatedWidth.value - targetWidth.value) > 0.5f
     val contentAlpha by animateFloatAsState(
         targetValue = if (isActive) 1f else 0f,
         animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
@@ -312,8 +318,8 @@ private fun DesktopLiquidAccordionCard(
                 if (!isActive) onActivate() else onInspect()
             },
     ) {
-        if (isActive) {
-            // Isolated draw-phase wave ONLY on the single active card — ZERO recompositions on other capsules!
+        if (isActive && !isResizing) {
+            // Keep the continuously animated wave paused while the card is being measured/resized.
             ActiveAccordionWaveBackdrop(
                 fillProvider = { fillFracState.value },
                 stopA = stopA,

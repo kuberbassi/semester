@@ -29,7 +29,10 @@ fn jval_str(v: &Value) -> String {
 /// Parses live Spring Boot `examweb.ggsipu.ac.in/web/student/search?flag=2&euno=...` responses
 /// (including double-encoded `{"status":"OK","message":"{\"stprofile\":...,\"header\":...,\"stresult\":...}"}`
 /// envelopes AND legacy array JSON) into canonical `{ "student_info": {...}, "semesters": [...] }` JSON.
-pub fn parse_ipu_portal_envelope(response_text: &str, fallback_sem: Option<u32>) -> Result<String, String> {
+pub fn parse_ipu_portal_envelope(
+    response_text: &str,
+    fallback_sem: Option<u32>,
+) -> Result<String, String> {
     let parsed: Value = serde_json::from_str(response_text.trim())
         .map_err(|e| format!("Invalid IPU portal JSON response: {}", e))?;
 
@@ -53,24 +56,49 @@ pub fn parse_ipu_portal_envelope(response_text: &str, fallback_sem: Option<u32>)
     let mut grouped: HashMap<u32, Vec<Value>> = HashMap::new();
 
     if let Some(obj) = inner.as_object() {
-        if let Some(stprof) = obj.get("stprofile").or_else(|| obj.get("student")).and_then(|v| v.as_object()) {
-            let map_field = |dst: &mut serde_json::Map<String, Value>, key: &str, aliases: &[&str]| {
-                for a in aliases {
-                    if let Some(v) = stprof.get(*a) {
-                        let s = jval_str(v);
-                        if !s.is_empty() && s != "---" {
-                            dst.insert(key.to_string(), json!(s));
-                            return;
+        if let Some(stprof) = obj
+            .get("stprofile")
+            .or_else(|| obj.get("student"))
+            .and_then(|v| v.as_object())
+        {
+            let map_field =
+                |dst: &mut serde_json::Map<String, Value>, key: &str, aliases: &[&str]| {
+                    for a in aliases {
+                        if let Some(v) = stprof.get(*a) {
+                            let s = jval_str(v);
+                            if !s.is_empty() && s != "---" {
+                                dst.insert(key.to_string(), json!(s));
+                                return;
+                            }
                         }
                     }
-                }
-            };
-            map_field(&mut student_info, "name", &["stname", "name", "studentName"]);
-            map_field(&mut student_info, "roll_no", &["nrollno", "roll_no", "enrollment_number"]);
-            map_field(&mut student_info, "institution", &["iname", "institution", "institute"]);
-            map_field(&mut student_info, "programme", &["prgname", "programme", "program"]);
+                };
+            map_field(
+                &mut student_info,
+                "name",
+                &["stname", "name", "studentName"],
+            );
+            map_field(
+                &mut student_info,
+                "roll_no",
+                &["nrollno", "roll_no", "enrollment_number"],
+            );
+            map_field(
+                &mut student_info,
+                "institution",
+                &["iname", "institution", "institute"],
+            );
+            map_field(
+                &mut student_info,
+                "programme",
+                &["prgname", "programme", "program"],
+            );
             map_field(&mut student_info, "batch", &["byoa", "batch"]);
-            map_field(&mut student_info, "admission_year", &["yoa", "admission_year"]);
+            map_field(
+                &mut student_info,
+                "admission_year",
+                &["yoa", "admission_year"],
+            );
             map_field(&mut student_info, "father", &["father", "fname"]);
             map_field(&mut student_info, "mother", &["mother", "mname"]);
             map_field(&mut student_info, "email", &["email", "stemail"]);
@@ -95,9 +123,18 @@ pub fn parse_ipu_portal_envelope(response_text: &str, fallback_sem: Option<u32>)
                     let h = jval_str(hv).to_lowercase();
                     if h.contains("sem") || h.contains("annual") || h.contains("euno") {
                         col_sem = Some(idx);
-                    } else if ((h.contains("paper") || h.contains("subject") || h.contains("course")) && h.contains("code")) || h == "code" {
+                    } else if ((h.contains("paper")
+                        || h.contains("subject")
+                        || h.contains("course"))
+                        && h.contains("code"))
+                        || h == "code"
+                    {
                         col_code = idx;
-                    } else if h.contains("paper") || h.contains("subject") || h.contains("title") || h.contains("name") {
+                    } else if h.contains("paper")
+                        || h.contains("subject")
+                        || h.contains("title")
+                        || h.contains("name")
+                    {
                         col_name = idx;
                     } else if h.contains("internal") || h.contains("minor") {
                         col_int = idx;
@@ -137,7 +174,10 @@ pub fn parse_ipu_portal_envelope(response_text: &str, fallback_sem: Option<u32>)
                 let exam_session = get_s(col_exam);
                 let declared_date = get_s(col_declared);
                 let grade = col_grade.map(&get_s).unwrap_or_default();
-                let credits_opt = col_credits.map(&get_s).and_then(|s| s.parse::<u32>().ok()).filter(|&c| c > 0);
+                let credits_opt = col_credits
+                    .map(&get_s)
+                    .and_then(|s| s.parse::<u32>().ok())
+                    .filter(|&c| c > 0);
 
                 let row_sem = fallback_sem
                     .filter(|&n| n > 0 && n < 20)
@@ -268,12 +308,15 @@ pub struct IpuRawSubjectRecord {
     pub minorprint: Option<String>,     // Internal marks (or "-")
     pub majorprint: Option<String>,     // External marks (or "-")
     pub moderatedprint: Option<String>, // Total marks (or "-")
-    pub statuscode: Option<String>,    // Pass / Fail / Detained
-    pub eugpa: Option<f64>,            // Official Semester SGPA
+    pub statuscode: Option<String>,     // Pass / Fail / Detained
+    pub eugpa: Option<f64>,             // Official Semester SGPA
 }
 
 /// Parse the raw JSON string directly returned by `examweb.ggsipu.ac.in/web/StudentSearchProcess`
-pub fn parse_ipu_raw_json(json_str: &str, default_semester: u32) -> Result<SemesterResultData, String> {
+pub fn parse_ipu_raw_json(
+    json_str: &str,
+    default_semester: u32,
+) -> Result<SemesterResultData, String> {
     let records: Vec<IpuRawSubjectRecord> = serde_json::from_str(json_str)
         .map_err(|e| format!("Failed to parse IPU JSON payload: {}", e))?;
 
@@ -288,19 +331,25 @@ pub fn parse_ipu_raw_json(json_str: &str, default_semester: u32) -> Result<Semes
 
     for r in &records {
         let code = r.papercode.clone().unwrap_or_else(|| "UNKNOWN".to_string());
-        let name = r.papername.clone().unwrap_or_else(|| "Unknown Subject".to_string());
+        let name = r
+            .papername
+            .clone()
+            .unwrap_or_else(|| "Unknown Subject".to_string());
 
-        let internal: f64 = r.minorprint
+        let internal: f64 = r
+            .minorprint
             .as_deref()
             .and_then(|s| s.trim().parse().ok())
             .unwrap_or(0.0);
 
-        let external: f64 = r.majorprint
+        let external: f64 = r
+            .majorprint
             .as_deref()
             .and_then(|s| s.trim().parse().ok())
             .unwrap_or(0.0);
 
-        let total: f64 = r.moderatedprint
+        let total: f64 = r
+            .moderatedprint
             .as_deref()
             .and_then(|s| s.trim().parse().ok())
             .unwrap_or(internal + external);
@@ -470,8 +519,22 @@ mod tests {
     #[test]
     fn test_parse_ipu_rows() {
         let rows = vec![
-            ("ES-201".to_string(), "Computational Methods".to_string(), 4, 21.0, 68.0, "O".to_string()),
-            ("CIC-209".to_string(), "Data Structures".to_string(), 4, 18.0, 52.0, "A".to_string()),
+            (
+                "ES-201".to_string(),
+                "Computational Methods".to_string(),
+                4,
+                21.0,
+                68.0,
+                "O".to_string(),
+            ),
+            (
+                "CIC-209".to_string(),
+                "Data Structures".to_string(),
+                4,
+                18.0,
+                52.0,
+                "A".to_string(),
+            ),
         ];
         let result = parse_ipu_marks_rows(3, rows);
         assert_eq!(result.semester, 3);

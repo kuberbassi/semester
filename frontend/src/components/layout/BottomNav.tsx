@@ -125,17 +125,20 @@ const BottomNav: React.FC = () => {
     const { theme, toggleTheme } = useTheme();
 
     // OpenTune ChromeScrollConnection: fold dock on scroll down, expand on scroll up
-    const [dockInline, setDockInline] = useState(false);
+    const [collapsedLocation, setCollapsedLocation] = useState<typeof location | null>(null);
+    const dockInline = collapsedLocation === location;
     const scrollAccRef = useRef(0);
     const lastScrollYRef = useRef(0);
 
     useEffect(() => {
+        scrollAccRef.current = 0;
+        lastScrollYRef.current = window.scrollY;
         const onScroll = () => {
             const y = window.scrollY;
             const dy = y - lastScrollYRef.current;
             lastScrollYRef.current = y;
             if (y < 32) {
-                setDockInline(false);
+                setCollapsedLocation(null);
                 scrollAccRef.current = 0;
                 return;
             }
@@ -144,21 +147,16 @@ const BottomNav: React.FC = () => {
             }
             scrollAccRef.current += dy;
             if (scrollAccRef.current > 56) {
-                setDockInline(true);
+                setCollapsedLocation(location);
                 scrollAccRef.current = 0;
             } else if (scrollAccRef.current < -48) {
-                setDockInline(false);
+                setCollapsedLocation(null);
                 scrollAccRef.current = 0;
             }
         };
         window.addEventListener('scroll', onScroll, { passive: true });
         return () => window.removeEventListener('scroll', onScroll);
-    }, []);
-
-    // Expand dock on route change
-    useEffect(() => {
-        setDockInline(false);
-    }, [location.pathname]);
+    }, [location]);
 
     const matchedDockIdx = dockTabs.findIndex(t => t.href === location.pathname);
     const activeDockIdx = matchedDockIdx >= 0 ? matchedDockIdx : 0;
@@ -380,7 +378,7 @@ const BottomNav: React.FC = () => {
                     className={`liquid-glass-pill rounded-[32px] p-1.5 flex items-center overflow-hidden ${
                         dockInline ? 'h-[54px] w-[54px] justify-center cursor-pointer' : 'h-[62px] w-[min(430px,calc(100vw-92px))]'
                     }`}
-                    onClick={dockInline ? () => { haptics.crownTick(); setDockInline(false); } : undefined}
+                    onClick={dockInline ? () => { haptics.crownTick(); setCollapsedLocation(null); } : undefined}
                     title={dockInline ? 'Expand navigation dock' : undefined}
                 >
                     {dockInline ? (

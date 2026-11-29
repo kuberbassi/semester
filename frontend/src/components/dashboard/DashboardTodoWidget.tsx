@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
     Check, Plus, Trash2, ArrowUpRight,
-    CheckSquare, FileText, CheckCircle2, Eraser
+    CheckSquare, FileText, CheckCircle2, Eraser, GraduationCap
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useNotes } from '@/hooks/useNotes';
@@ -12,6 +12,35 @@ import { notesHttp } from '@/services/notesHttp';
 import { haptics } from '@/utils/haptics';
 
 type WidgetTab = 'tasks' | 'notes';
+
+function examDateTime(value?: string): number {
+    if (!value) return Number.POSITIVE_INFINITY;
+    const datePart = value.trim().match(/^\d{4}-\d{2}-\d{2}/)?.[0];
+    if (!datePart) return Number.POSITIVE_INFINITY;
+    const [year, month, day] = datePart.split('-').map(Number);
+    const date = new Date(year, month - 1, day);
+    return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day
+        ? date.getTime()
+        : Number.POSITIVE_INFINITY;
+}
+
+function examDateLabel(value?: string): string {
+    const timestamp = examDateTime(value);
+    if (!Number.isFinite(timestamp)) return 'Date not set';
+    return new Date(timestamp).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+}
+
+function examCountdown(value?: string): string {
+    const timestamp = examDateTime(value);
+    if (!Number.isFinite(timestamp)) return '';
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const days = Math.round((timestamp - today.getTime()) / 86_400_000);
+    if (days < 0) return 'Passed';
+    if (days === 0) return 'Today';
+    if (days === 1) return 'Tomorrow';
+    return `In ${days}d`;
+}
 
 /** Strip HTML tags for clean 1-line note previews. */
 function plainPreview(html?: string): string {
@@ -31,16 +60,25 @@ export const DashboardTodoWidget: React.FC = () => {
     const [newTodoText, setNewTodoText] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
 
-    const taskNote = notes.find(n => n.is_todo) || notes[0];
-    const todos: TodoItem[] = taskNote?.todos || [];
+    const taskNote = notes.find(n => n.is_todo && (
+        n.category?.toLowerCase() === 'exam' || n.todos?.some(todo => todo.exam_date)
+    )) || notes.find(n => n.is_todo) || notes[0];
+    const todos = useMemo<TodoItem[]>(() => taskNote?.todos || [], [taskNote?.todos]);
+    const isExamMode = Boolean(taskNote?.is_todo && (
+        taskNote.category?.toLowerCase() === 'exam' || todos.some(todo => todo.exam_date)
+    ));
     const regularNotes = useMemo(() => notes.filter(n => !n.is_todo).slice(0, 5), [notes]);
 
     // Pending tasks first, completed tucked cleanly below
     const sortedTodos = useMemo(() => {
         const pending = todos.filter(t => !t.completed);
         const done = todos.filter(t => t.completed);
+        if (isExamMode) {
+            pending.sort((a, b) => examDateTime(a.exam_date) - examDateTime(b.exam_date)
+                || a.text.localeCompare(b.text));
+        }
         return [...pending, ...done];
-    }, [todos]);
+    }, [todos, isExamMode]);
 
     const completedCount = todos.filter(t => t.completed).length;
     const totalCount = todos.length;
@@ -52,7 +90,15 @@ export const DashboardTodoWidget: React.FC = () => {
             if (stored) {
                 try {
                     const parsed = JSON.parse(stored);
-                    const noteIdx = parsed.findIndex((n: any) => n.is_todo || n.id === taskNote?.id);
+                    const noteIdx = Array.isArray(parsed)
+                        ? parsed.findIndex((note: unknown) => {
+                            if (!note || typeof note !== 'object') return false;
+                            const candidate = note as { is_todo?: unknown; id?: unknown };
+                            return taskNote?.id
+                                ? candidate.id === taskNote.id
+                                : candidate.is_todo === true;
+                        })
+                        : -1;
                     if (noteIdx !== -1) {
                         parsed[noteIdx].todos = updatedTodos;
                         localStorage.setItem('semester_dev_test_notes', JSON.stringify(parsed));
@@ -175,7 +221,7 @@ export const DashboardTodoWidget: React.FC = () => {
                         </div>
 
                         <h3 className="font-display text-base font-extrabold tracking-tight text-on-surface">
-                            {tab === 'tasks' ? 'Quick Tasks' : 'Recent Notes'}
+                            {tab === 'tasks' ? (isExamMode ? 'Upcoming Exams' : 'Quick Tasks') : 'Recent Notes'}
                         </h3>
                         <span className="text-[11px] font-bold text-primary bg-primary/10 border border-primary/20 px-2 py-0.5 rounded-full tabular-nums">
                             {tab === 'tasks' ? `${completedCount}/${totalCount}` : regularNotes.length}
@@ -193,9 +239,9 @@ export const DashboardTodoWidget: React.FC = () => {
                                         ? 'btn-gradient'
                                         : 'text-on-surface-variant hover:text-on-surface'
                                 }`}
-                                title="Tasks"
+                                title={isExamMode ? 'Exam dates' : 'Tasks'}
                             >
-                                <CheckSquare size={13} />
+                                {isExamMode ? <GraduationCap size={14} /> : <CheckSquare size={13} />}
                             </button>
                             <button
                                 type="button"
@@ -234,8 +280,8 @@ export const DashboardTodoWidget: React.FC = () => {
 
                 {tab === 'tasks' ? (
                     <>
-                        {/* Sleek Inline Quick-Add Bar */}
-                        <form onSubmit={handleAddTodo} className="relative mb-3">
+                        {/* Exam entries carry dates and are managed in the Notes workspace. */}
+                        {!isExamMode && <form onSubmit={handleAddTodo} className="relative mb-3">
                             <input
                                 type="text"
                                 value={newTodoText}
@@ -251,7 +297,7 @@ export const DashboardTodoWidget: React.FC = () => {
                             >
                                 <Plus size={14} strokeWidth={2.5} />
                             </button>
-                        </form>
+                        </form>}
 
                         {/* Clean Apple Reminders-style Task List */}
                         <div className="min-h-0 flex-1 max-h-[270px] overflow-y-auto custom-scrollbar pr-0.5 space-y-1">
@@ -282,14 +328,22 @@ export const DashboardTodoWidget: React.FC = () => {
                                                 {todo.completed && <Check size={11} strokeWidth={3} />}
                                             </div>
 
-                                            <span
-                                                className={`text-xs font-medium flex-1 leading-snug select-none truncate ${
-                                                    todo.completed
-                                                        ? 'line-through text-on-surface-variant'
-                                                        : 'text-on-surface'
-                                                }`}
-                                            >
-                                                {todo.text}
+                                            <span className="min-w-0 flex-1">
+                                                <span
+                                                    className={`block text-xs font-medium leading-snug select-none truncate ${
+                                                        todo.completed
+                                                            ? 'line-through text-on-surface-variant'
+                                                            : 'text-on-surface'
+                                                    }`}
+                                                >
+                                                    {isExamMode && todo.subject ? `${todo.subject} · ${todo.text}` : todo.text}
+                                                </span>
+                                                {isExamMode && (
+                                                    <span className="mt-0.5 flex items-center gap-1.5 text-[10px] text-on-surface-variant/75">
+                                                        <span>{examDateLabel(todo.exam_date)}</span>
+                                                        {examCountdown(todo.exam_date) && <span>· {examCountdown(todo.exam_date)}</span>}
+                                                    </span>
+                                                )}
                                             </span>
 
                                             <button
@@ -305,9 +359,11 @@ export const DashboardTodoWidget: React.FC = () => {
                                 </AnimatePresence>
                             ) : (
                                 <div className="py-12 flex flex-col items-center justify-center gap-2 text-center">
-                                    <CheckCircle2 size={22} className="text-primary/50" />
+                                    {isExamMode
+                                        ? <GraduationCap size={22} className="text-primary/50" />
+                                        : <CheckCircle2 size={22} className="text-primary/50" />}
                                     <p className="text-xs font-medium text-on-surface-variant/50">
-                                        All clear
+                                        {isExamMode ? 'No exam dates yet' : 'All clear'}
                                     </p>
                                 </div>
                             )}

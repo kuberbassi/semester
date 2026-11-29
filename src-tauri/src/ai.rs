@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::crypto;
 use crate::db::DesktopDb;
@@ -233,9 +233,10 @@ impl AiManager {
         if !use_cloud {
             let db = Arc::clone(&self.db);
             let msg = message.to_string();
-            let mut local = tokio::task::spawn_blocking(move || db.query_local_assistant(&msg, semester))
-                .await
-                .map_err(|e| e.to_string())??;
+            let mut local =
+                tokio::task::spawn_blocking(move || db.query_local_assistant(&msg, semester))
+                    .await
+                    .map_err(|e| e.to_string())??;
             if let Some(obj) = local.as_object_mut() {
                 obj.insert("provider_used".to_string(), json!("local"));
                 obj.insert("model_used".to_string(), json!("Local SQLite"));
@@ -245,9 +246,10 @@ impl AiManager {
 
         // Build live verified SQLite snapshot on worker thread
         let db = Arc::clone(&self.db);
-        let context_blob = tokio::task::spawn_blocking(move || build_student_context(&db, semester))
-            .await
-            .map_err(|e| e.to_string())??;
+        let context_blob =
+            tokio::task::spawn_blocking(move || build_student_context(&db, semester))
+                .await
+                .map_err(|e| e.to_string())??;
 
         let system_prompt = format!(
             "You are Semester AI, a sharp, concise academic assistant inside the Semester desktop app.\n\
@@ -309,8 +311,12 @@ impl AiManager {
         let groq_key = self.db.get_secret(META_GROQ_KEY)?.unwrap_or_default();
 
         let instruction = match action {
-            "reformat" => "Clean up spacing, headings, and bullet structure without changing the meaning.",
-            "improve" => "Improve clarity, grammar, and conciseness while keeping all facts and technical terms.",
+            "reformat" => {
+                "Clean up spacing, headings, and bullet structure without changing the meaning."
+            }
+            "improve" => {
+                "Improve clarity, grammar, and conciseness while keeping all facts and technical terms."
+            }
             _ => custom_prompt.unwrap_or("Summarize and structure this note clearly."),
         };
 
@@ -323,7 +329,9 @@ impl AiManager {
                 .get_meta(META_GEMINI_MODEL)?
                 .filter(|s| !s.is_empty())
                 .unwrap_or_else(|| DEFAULT_GEMINI_MODEL.to_string());
-            let out = self.call_gemini(&gemini_key, &model, system, &[], &user_msg, 1200).await?;
+            let out = self
+                .call_gemini(&gemini_key, &model, system, &[], &user_msg, 1200)
+                .await?;
             return Ok(json!({
                 "processedContent": strip_code_fences(&out),
                 "provider_used": "gemini"
@@ -336,7 +344,9 @@ impl AiManager {
                 .get_meta(META_GROQ_MODEL)?
                 .filter(|s| !s.is_empty())
                 .unwrap_or_else(|| DEFAULT_GROQ_MODEL.to_string());
-            let out = self.call_groq(&groq_key, &model, system, &[], &user_msg, 1200).await?;
+            let out = self
+                .call_groq(&groq_key, &model, system, &[], &user_msg, 1200)
+                .await?;
             return Ok(json!({
                 "processedContent": strip_code_fences(&out),
                 "provider_used": "groq"
@@ -353,7 +363,10 @@ impl AiManager {
             .map(escape_html)
             .collect();
         let processed = if action == "reformat" {
-            lines.iter().map(|l| format!("<p>{}</p>", l)).collect::<String>()
+            lines
+                .iter()
+                .map(|l| format!("<p>{}</p>", l))
+                .collect::<String>()
         } else {
             let title = custom_prompt
                 .filter(|s| !s.trim().is_empty())
@@ -362,7 +375,10 @@ impl AiManager {
             format!(
                 "<h3>{}</h3><ul>{}</ul>",
                 title,
-                lines.iter().map(|l| format!("<li>{}</li>", l)).collect::<String>()
+                lines
+                    .iter()
+                    .map(|l| format!("<li>{}</li>", l))
+                    .collect::<String>()
             )
         };
         Ok(json!({
@@ -394,7 +410,11 @@ impl AiManager {
             .rev()
             .filter(|t| !t.content.trim().is_empty())
             .map(|t| {
-                let role = if t.role == "assistant" { "model" } else { "user" };
+                let role = if t.role == "assistant" {
+                    "model"
+                } else {
+                    "user"
+                };
                 json!({
                     "role": role,
                     "parts": [{ "text": t.content }]
@@ -438,7 +458,11 @@ impl AiManager {
                 .pointer("/error/message")
                 .and_then(|v| v.as_str())
                 .unwrap_or("Unknown Gemini API error");
-            return Err(format!("Gemini API error ({}): {}", status.as_u16(), err_msg));
+            return Err(format!(
+                "Gemini API error ({}): {}",
+                status.as_u16(),
+                err_msg
+            ));
         }
 
         let text = body
@@ -473,9 +497,20 @@ impl AiManager {
             "content": system_prompt
         })];
 
-        for t in history.iter().rev().take(10).collect::<Vec<_>>().into_iter().rev() {
+        for t in history
+            .iter()
+            .rev()
+            .take(10)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+        {
             if !t.content.trim().is_empty() {
-                let role = if t.role == "assistant" { "assistant" } else { "user" };
+                let role = if t.role == "assistant" {
+                    "assistant"
+                } else {
+                    "user"
+                };
                 messages.push(json!({ "role": role, "content": t.content }));
             }
         }
@@ -611,8 +646,14 @@ fn build_student_context(db: &DesktopDb, semester: i64) -> Result<String, String
 
     out.push_str(&format!(
         "Student: {} | Enrollment: {} | Course: {} {} | Target Attendance: {}%\n",
-        profile.get("name").and_then(|v| v.as_str()).unwrap_or("Student"),
-        profile.get("enrollment_number").and_then(|v| v.as_str()).unwrap_or("N/A"),
+        profile
+            .get("name")
+            .and_then(|v| v.as_str())
+            .unwrap_or("Student"),
+        profile
+            .get("enrollment_number")
+            .and_then(|v| v.as_str())
+            .unwrap_or("N/A"),
         profile.get("course").and_then(|v| v.as_str()).unwrap_or(""),
         profile.get("branch").and_then(|v| v.as_str()).unwrap_or(""),
         target
@@ -620,10 +661,22 @@ fn build_student_context(db: &DesktopDb, semester: i64) -> Result<String, String
 
     out.push_str(&format!(
         "Overall Attendance: {:.1}% ({}/{} classes), Safe Bunks Buffer: +{}\n",
-        summary.get("overall_percentage").and_then(|v| v.as_f64()).unwrap_or(0.0),
-        summary.get("total_attended").and_then(|v| v.as_i64()).unwrap_or(0),
-        summary.get("total_classes").and_then(|v| v.as_i64()).unwrap_or(0),
-        summary.get("safe_bunks_remaining").and_then(|v| v.as_i64()).unwrap_or(0)
+        summary
+            .get("overall_percentage")
+            .and_then(|v| v.as_f64())
+            .unwrap_or(0.0),
+        summary
+            .get("total_attended")
+            .and_then(|v| v.as_i64())
+            .unwrap_or(0),
+        summary
+            .get("total_classes")
+            .and_then(|v| v.as_i64())
+            .unwrap_or(0),
+        summary
+            .get("safe_bunks_remaining")
+            .and_then(|v| v.as_i64())
+            .unwrap_or(0)
     ));
 
     out.push_str("\nSubjects:\n");
@@ -633,14 +686,32 @@ fn build_student_context(db: &DesktopDb, semester: i64) -> Result<String, String
         for s in &subjects {
             let name = s.get("name").and_then(|v| v.as_str()).unwrap_or("Subject");
             let code = s.get("code").and_then(|v| v.as_str()).unwrap_or("");
-            let med = s.get("medical_leave_count").and_then(|v| v.as_i64()).unwrap_or(0);
+            let med = s
+                .get("medical_leave_count")
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0);
             let att = (s.get("attended").and_then(|v| v.as_i64()).unwrap_or(0) - med).max(0);
             let tot = (s.get("total").and_then(|v| v.as_i64()).unwrap_or(0) - med).max(0);
-            let pct = s.get("attendance_percentage").and_then(|v| v.as_f64()).unwrap_or(0.0);
-            let pr_done = s.pointer("/practicals/completed").and_then(|v| v.as_i64()).unwrap_or(0);
-            let pr_tot = s.pointer("/practicals/total").and_then(|v| v.as_i64()).unwrap_or(0);
-            let as_done = s.pointer("/assignments/completed").and_then(|v| v.as_i64()).unwrap_or(0);
-            let as_tot = s.pointer("/assignments/total").and_then(|v| v.as_i64()).unwrap_or(0);
+            let pct = s
+                .get("attendance_percentage")
+                .and_then(|v| v.as_f64())
+                .unwrap_or(0.0);
+            let pr_done = s
+                .pointer("/practicals/completed")
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0);
+            let pr_tot = s
+                .pointer("/practicals/total")
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0);
+            let as_done = s
+                .pointer("/assignments/completed")
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0);
+            let as_tot = s
+                .pointer("/assignments/total")
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0);
             out.push_str(&format!(
                 "- {} ({}): {:.1}% ({}/{}, med:{}), Practicals {}/{}, Assignments {}/{}\n",
                 name, code, pct, att, tot, med, pr_done, pr_tot, as_done, as_tot
@@ -658,8 +729,16 @@ fn build_student_context(db: &DesktopDb, semester: i64) -> Result<String, String
         if ["break", "free", "lunch", "gap", "custom"].contains(&stype.as_str()) {
             return false;
         }
-        let sname = slot.get("subject_name").and_then(|v| v.as_str()).unwrap_or("").trim();
-        let sid = slot.get("subject_id").and_then(|v| v.as_str()).unwrap_or("").trim();
+        let sname = slot
+            .get("subject_name")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim();
+        let sid = slot
+            .get("subject_id")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim();
         !sname.is_empty() || !sid.is_empty()
     };
 
@@ -667,7 +746,8 @@ fn build_student_context(db: &DesktopDb, semester: i64) -> Result<String, String
     out.push_str(&format!("\nToday ({}):\n", today_name));
     if let Some(sched) = timetable.get("schedule").and_then(|v| v.as_object()) {
         if let Some(today_slots) = sched.get(&today_name).and_then(|v| v.as_array()) {
-            let class_slots: Vec<&Value> = today_slots.iter().filter(|s| is_real_class(s)).collect();
+            let class_slots: Vec<&Value> =
+                today_slots.iter().filter(|s| is_real_class(s)).collect();
             if class_slots.is_empty() {
                 out.push_str("- No classes scheduled today.\n");
             } else {
@@ -676,13 +756,27 @@ fn build_student_context(db: &DesktopDb, semester: i64) -> Result<String, String
                         .get("subject_name")
                         .and_then(|v| v.as_str())
                         .filter(|s| !s.trim().is_empty())
-                        .or_else(|| slot.get("label").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty()))
+                        .or_else(|| {
+                            slot.get("label")
+                                .and_then(|v| v.as_str())
+                                .filter(|s| !s.trim().is_empty())
+                        })
                         .unwrap_or("Scheduled Class");
-                    let room = slot.get("classroom").and_then(|v| v.as_str()).unwrap_or("").trim();
-                    let room_suffix = if room.is_empty() { String::new() } else { format!(" ({})", room) };
+                    let room = slot
+                        .get("classroom")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .trim();
+                    let room_suffix = if room.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" ({})", room)
+                    };
                     out.push_str(&format!(
                         "- {} – {}: {}{}\n",
-                        slot.get("start_time").and_then(|v| v.as_str()).unwrap_or(""),
+                        slot.get("start_time")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or(""),
                         slot.get("end_time").and_then(|v| v.as_str()).unwrap_or(""),
                         sname,
                         room_suffix
@@ -691,7 +785,14 @@ fn build_student_context(db: &DesktopDb, semester: i64) -> Result<String, String
             }
         }
         let mut counts: Vec<String> = Vec::new();
-        for day in ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] {
+        for day in [
+            "Monday",
+            "Tuesday",
+            "Wednesday",
+            "Thursday",
+            "Friday",
+            "Saturday",
+        ] {
             let n = sched
                 .get(day)
                 .and_then(|v| v.as_array())
@@ -708,17 +809,30 @@ fn build_student_context(db: &DesktopDb, semester: i64) -> Result<String, String
 
     if !results.is_null() {
         let parse_num = |v: Option<&Value>| -> f64 {
-            v.and_then(|x| x.as_f64().or_else(|| x.as_str().and_then(|s| s.parse::<f64>().ok())))
-                .unwrap_or(0.0)
+            v.and_then(|x| {
+                x.as_f64()
+                    .or_else(|| x.as_str().and_then(|s| s.parse::<f64>().ok()))
+            })
+            .unwrap_or(0.0)
         };
         let cgpa = parse_num(results.get("cgpa"));
         out.push_str(&format!("\nUniversity Results: CGPA {:.2}\n", cgpa));
         if let Some(sems) = results.get("semesters").and_then(|v| v.as_array()) {
             for sem in sems {
-                let num = sem.get("semester_num").and_then(|v| v.as_i64()).unwrap_or(0);
+                let num = sem
+                    .get("semester_num")
+                    .and_then(|v| v.as_i64())
+                    .unwrap_or(0);
                 let sgpa = parse_num(sem.get("sgpa"));
-                let cnt = sem.get("subjects").and_then(|v| v.as_array()).map(|a| a.len()).unwrap_or(0);
-                out.push_str(&format!("- Semester {}: SGPA {:.2} ({} papers)\n", num, sgpa, cnt));
+                let cnt = sem
+                    .get("subjects")
+                    .and_then(|v| v.as_array())
+                    .map(|a| a.len())
+                    .unwrap_or(0);
+                out.push_str(&format!(
+                    "- Semester {}: SGPA {:.2} ({} papers)\n",
+                    num, sgpa, cnt
+                ));
             }
         }
     } else {
@@ -732,7 +846,11 @@ fn build_student_context(db: &DesktopDb, semester: i64) -> Result<String, String
         if n.get("is_todo").and_then(|v| v.as_bool()).unwrap_or(false) {
             if let Some(todos) = n.get("todos").and_then(|v| v.as_array()) {
                 for t in todos {
-                    if !t.get("completed").and_then(|v| v.as_bool()).unwrap_or(false) {
+                    if !t
+                        .get("completed")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false)
+                    {
                         if let Some(txt) = t.get("text").and_then(|v| v.as_str()) {
                             pending_tasks.push(txt.to_string());
                         }
@@ -749,14 +867,22 @@ fn build_student_context(db: &DesktopDb, semester: i64) -> Result<String, String
         if pending_tasks.is_empty() {
             "None".to_string()
         } else {
-            pending_tasks.into_iter().take(12).collect::<Vec<_>>().join("; ")
+            pending_tasks
+                .into_iter()
+                .take(12)
+                .collect::<Vec<_>>()
+                .join("; ")
         }
     ));
     if !note_titles.is_empty() {
         out.push_str(&format!(
             "Notes ({}): {}\n",
             note_titles.len(),
-            note_titles.into_iter().take(8).collect::<Vec<_>>().join(", ")
+            note_titles
+                .into_iter()
+                .take(8)
+                .collect::<Vec<_>>()
+                .join(", ")
         ));
     }
     if !courses.is_empty() {

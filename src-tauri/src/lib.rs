@@ -42,7 +42,12 @@ fn core_simulate_future_attendance(
     future_classes: u32,
     future_attended: u32,
 ) -> f64 {
-    semester_core::calculations::simulate_future_attendance(attended, total, future_classes, future_attended)
+    semester_core::calculations::simulate_future_attendance(
+        attended,
+        total,
+        future_classes,
+        future_attended,
+    )
 }
 
 #[tauri::command]
@@ -56,7 +61,10 @@ fn core_import_timetable_qr(payload: String) -> Result<Vec<TimetableSlot>, Strin
 }
 
 #[tauri::command]
-fn core_parse_ipu_results(json_str: String, default_semester: u32) -> Result<SemesterResultData, String> {
+fn core_parse_ipu_results(
+    json_str: String,
+    default_semester: u32,
+) -> Result<SemesterResultData, String> {
     semester_core::results::parse_ipu_raw_json(&json_str, default_semester)
 }
 
@@ -114,7 +122,10 @@ async fn db_get_dashboard(state: State<'_, AppState>, semester: i64) -> Result<V
 }
 
 #[tauri::command]
-async fn db_get_subjects(state: State<'_, AppState>, semester: Option<i64>) -> Result<Vec<Value>, String> {
+async fn db_get_subjects(
+    state: State<'_, AppState>,
+    semester: Option<i64>,
+) -> Result<Vec<Value>, String> {
     let db = Arc::clone(&state.db);
     tokio::task::spawn_blocking(move || db.get_subjects(semester))
         .await
@@ -122,7 +133,10 @@ async fn db_get_subjects(state: State<'_, AppState>, semester: Option<i64>) -> R
 }
 
 #[tauri::command]
-async fn db_get_subject(state: State<'_, AppState>, subject_id: String) -> Result<Option<Value>, String> {
+async fn db_get_subject(
+    state: State<'_, AppState>,
+    subject_id: String,
+) -> Result<Option<Value>, String> {
     let db = Arc::clone(&state.db);
     tokio::task::spawn_blocking(move || db.get_subject_by_id(&subject_id))
         .await
@@ -140,7 +154,11 @@ async fn db_add_subject(state: State<'_, AppState>, payload: Value) -> Result<Va
 }
 
 #[tauri::command]
-async fn db_update_subject(state: State<'_, AppState>, subject_id: String, patch: Value) -> Result<Value, String> {
+async fn db_update_subject(
+    state: State<'_, AppState>,
+    subject_id: String,
+    patch: Value,
+) -> Result<Value, String> {
     let db = Arc::clone(&state.db);
     let res = tokio::task::spawn_blocking(move || db.update_subject(&subject_id, &patch))
         .await
@@ -225,15 +243,20 @@ async fn db_mark_all_attendance(
     semester: i64,
 ) -> Result<Value, String> {
     let db = Arc::clone(&state.db);
-    let res = tokio::task::spawn_blocking(move || db.mark_all_attendance(&classes, &status, &date, semester))
-        .await
-        .map_err(|e| e.to_string())??;
+    let res = tokio::task::spawn_blocking(move || {
+        db.mark_all_attendance(&classes, &status, &date, semester)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
     state.sync.mark_dirty();
     Ok(res)
 }
 
 #[tauri::command]
-async fn db_unmark_attendance_logs(state: State<'_, AppState>, log_ids: Vec<String>) -> Result<Value, String> {
+async fn db_unmark_attendance_logs(
+    state: State<'_, AppState>,
+    log_ids: Vec<String>,
+) -> Result<Value, String> {
     let db = Arc::clone(&state.db);
     let res = tokio::task::spawn_blocking(move || db.unmark_attendance_logs(&log_ids))
         .await
@@ -325,7 +348,12 @@ async fn db_delete_timetable_slot(
 ) -> Result<bool, String> {
     let db = Arc::clone(&state.db);
     let res = tokio::task::spawn_blocking(move || {
-        db.delete_timetable_slot(&slot_id, semester, fallback_day.as_deref(), fallback_start.as_deref())
+        db.delete_timetable_slot(
+            &slot_id,
+            semester,
+            fallback_day.as_deref(),
+            fallback_start.as_deref(),
+        )
     })
     .await
     .map_err(|e| e.to_string())??;
@@ -348,15 +376,20 @@ async fn db_upsert_manual_course(
     payload: Value,
 ) -> Result<Value, String> {
     let db = Arc::clone(&state.db);
-    let res = tokio::task::spawn_blocking(move || db.upsert_manual_course(course_id.as_deref(), &payload))
-        .await
-        .map_err(|e| e.to_string())??;
+    let res = tokio::task::spawn_blocking(move || {
+        db.upsert_manual_course(course_id.as_deref(), &payload)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
     state.sync.mark_dirty();
     Ok(res)
 }
 
 #[tauri::command]
-async fn db_delete_manual_course(state: State<'_, AppState>, course_id: String) -> Result<bool, String> {
+async fn db_delete_manual_course(
+    state: State<'_, AppState>,
+    course_id: String,
+) -> Result<bool, String> {
     let db = Arc::clone(&state.db);
     let res = tokio::task::spawn_blocking(move || db.delete_manual_course(&course_id))
         .await
@@ -439,7 +472,11 @@ async fn db_delete_note(state: State<'_, AppState>, note_id: String) -> Result<b
 }
 
 #[tauri::command]
-async fn db_get_system_logs(state: State<'_, AppState>, limit: i64, offset: i64) -> Result<Value, String> {
+async fn db_get_system_logs(
+    state: State<'_, AppState>,
+    limit: i64,
+    offset: i64,
+) -> Result<Value, String> {
     let db = Arc::clone(&state.db);
     tokio::task::spawn_blocking(move || db.get_system_logs(limit, offset))
         .await
@@ -496,11 +533,12 @@ async fn db_wipe_all_data(state: State<'_, AppState>) -> Result<Value, String> {
 
 #[tauri::command]
 async fn db_reset_account_completely(state: State<'_, AppState>) -> Result<Value, String> {
-    let _ = state.sync.disconnect().await;
     let db = Arc::clone(&state.db);
-    tokio::task::spawn_blocking(move || db.reset_account_completely())
+    let res = tokio::task::spawn_blocking(move || db.reset_account_completely())
         .await
-        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())??;
+    state.sync.disconnect().await?;
+    Ok(res)
 }
 
 #[tauri::command]
@@ -620,10 +658,7 @@ async fn google_oauth_connect(
     state: State<'_, AppState>,
     client_id: Option<String>,
 ) -> Result<Value, String> {
-    state
-        .sync
-        .start_google_oauth(client_id.as_deref())
-        .await
+    state.sync.start_google_oauth(client_id.as_deref()).await
 }
 
 #[tauri::command]
@@ -652,12 +687,18 @@ async fn drive_list_backups(state: State<'_, AppState>) -> Result<Vec<Value>, St
 }
 
 #[tauri::command]
-async fn drive_restore_backup(state: State<'_, AppState>, file_id: String) -> Result<Value, String> {
+async fn drive_restore_backup(
+    state: State<'_, AppState>,
+    file_id: String,
+) -> Result<Value, String> {
     state.sync.restore_backup(&file_id).await
 }
 
 #[tauri::command]
-async fn drive_download_backup(state: State<'_, AppState>, file_id: String) -> Result<Value, String> {
+async fn drive_download_backup(
+    state: State<'_, AppState>,
+    file_id: String,
+) -> Result<Value, String> {
     state.sync.download_backup(&file_id).await
 }
 
@@ -758,6 +799,13 @@ pub fn run() {
                         .level(log::LevelFilter::Info)
                         .build(),
                 )?;
+            }
+
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            {
+                app.handle()
+                    .plugin(tauri_plugin_updater::Builder::new().build())?;
+                app.handle().plugin(tauri_plugin_process::init())?;
             }
 
             let data_dir = app
