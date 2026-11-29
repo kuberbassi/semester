@@ -37,6 +37,7 @@ const Landing: React.FC = () => {
     usePageMeta({
         title: 'Semester | The Academic Superapp for College Students',
         description: 'Offline-first, high-performance academic tracker with dynamic GSAP liquid physics, live period radar, IPU portal integration, and zero cloud subscription.',
+        indexable: true,
     });
 
     if (isAuthenticated) {
