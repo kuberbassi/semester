@@ -1,9 +1,29 @@
+import { execFileSync } from 'node:child_process';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
 
 import { AttendanceCalculator, GradeCalculator } from '../frontend/src/lib/calculationEngine.ts';
 import { formatLocalDate } from '../frontend/src/lib/date.ts';
 import { findSubjectForSlot, parseTimeToMinutes, sortTimetableSlots } from '../frontend/src/lib/timetable.ts';
+
+test('release version script accepts both supported tag prefixes', () => {
+    const scriptPath = fileURLToPath(new URL('../scripts/prepare-release-version.mjs', import.meta.url));
+
+    for (const [tag, version] of [['v1.2.3', '1.2.3'], ['semester-v1.2.3', '1.2.3']]) {
+        const output = execFileSync(process.execPath, [scriptPath], {
+            encoding: 'utf8',
+            env: {
+                ...process.env,
+                GITHUB_REF_TYPE: 'tag',
+                GITHUB_REF_NAME: tag,
+                GITHUB_RUN_NUMBER: '1',
+                GITHUB_ENV: '',
+            },
+        });
+        assert.equal(output.trim(), `Prepared release v${version} (Android versionCode 3).`);
+    }
+});
 
 test('frontend timetable helpers sort times and resolve legacy subject references', () => {
     const subjects = [

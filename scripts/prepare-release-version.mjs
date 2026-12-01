@@ -3,9 +3,9 @@ import { readFile, writeFile } from 'node:fs/promises';
 const rawVersion = process.env.GITHUB_REF_TYPE === 'tag'
     ? process.env.GITHUB_REF_NAME
     : process.env.INPUT_RELEASE_VERSION;
-const version = String(rawVersion ?? '').trim().replace(/^v/, '');
+const version = String(rawVersion ?? '').trim().replace(/^(?:semester-)?v/, '');
 if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(version)) {
-    throw new Error('Use a release tag such as v1.2.3 or provide a valid release_version input.');
+    throw new Error('Use a release tag such as v1.2.3 or semester-v1.2.3, or provide a valid release_version input.');
 }
 
 const runNumber = Number.parseInt(process.env.GITHUB_RUN_NUMBER ?? '', 10);

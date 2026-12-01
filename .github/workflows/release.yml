@@ -4,6 +4,7 @@ on:
   push:
     tags:
       - "v*"
+      - "semester-v*"
   workflow_dispatch:
     inputs:
       release_version:
@@ -184,7 +185,7 @@ jobs:
   publish-release:
     name: Publish native release and update feeds
     needs: [build-android, build-windows]
-    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/semester-v') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: write
