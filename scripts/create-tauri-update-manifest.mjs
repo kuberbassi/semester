@@ -4,6 +4,12 @@ import { join, basename } from 'node:path';
 const root = process.argv[2];
 const version = process.env.SEMESTER_RELEASE_VERSION;
 if (!root || !version) throw new Error('Usage: node create-tauri-update-manifest.mjs <release-assets-dir> with SEMESTER_RELEASE_VERSION.');
+const tag = process.env.GITHUB_REF_TYPE === 'tag'
+    ? process.env.GITHUB_REF_NAME
+    : `v${version}`;
+if (!tag || tag.replace(/^(?:semester-)?v/, '') !== version) {
+    throw new Error(`The release tag ${tag || '(missing)'} does not match version ${version}.`);
+}
 
 async function walk(dir) {
     const entries = await readdir(dir, { withFileTypes: true });
@@ -26,7 +32,6 @@ const signaturePath = `${bundlePath}.sig`;
 const signature = (await readFile(signaturePath, 'utf8')).trim();
 if (!signature) throw new Error('The Tauri updater signature is empty.');
 
-const tag = `v${version}`;
 const manifest = {
     version,
     notes: `Semester ${version} release.`,

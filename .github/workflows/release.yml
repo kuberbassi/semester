@@ -42,6 +42,15 @@ jobs:
           java-version: "21"
           distribution: temurin
 
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android SDK and NDK packages
+        run: |
+          sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+        shell: bash
+
       - name: Resolve release version
         env:
           INPUT_RELEASE_VERSION: ${{ inputs.release_version }}
@@ -130,6 +139,16 @@ jobs:
           cache: npm
 
       - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install NSIS
+        shell: pwsh
+        run: |
+          choco install nsis --yes --no-progress
+          $nsisPath = Join-Path ${env:ProgramFiles(x86)} 'NSIS'
+          if (-not (Test-Path (Join-Path $nsisPath 'makensis.exe'))) {
+            throw "NSIS installation was not found at $nsisPath."
+          }
+          Add-Content -Path $env:GITHUB_PATH -Value $nsisPath
 
       - name: Resolve release version and update Tauri config
         env:

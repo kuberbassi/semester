@@ -23,6 +23,20 @@ jobs:
       - name: Test unified Rust core (semester-core)
         run: cargo test --manifest-path semester-core/Cargo.toml
 
+  windows-desktop:
+    name: Windows Desktop Backend Tests
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Test Tauri desktop backend
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib
+
   frontend:
     name: Frontend Unit Tests & Build
     runs-on: ubuntu-latest

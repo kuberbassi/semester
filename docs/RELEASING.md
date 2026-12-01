@@ -1,10 +1,25 @@
 # Native app releases
 
-Release a matching Windows installer and Android APK by pushing a `vX.Y.Z` tag. You can also run **Release Native Apps** manually and provide `release_version` without the leading `v`. The release workflow builds both apps, creates the Android SHA-256 manifest and Tauri signature manifest, and publishes all assets to GitHub Releases.
+Release a matching Windows installer and Android APK by pushing a `vX.Y.Z` or `semester-vX.Y.Z` tag. You can also run **Release Native Apps** manually and provide `release_version` without a prefix. The release workflow builds both apps on GitHub, creates the Android SHA-256 manifest and Tauri signature manifest, and publishes all assets to GitHub Releases.
+
+The **Code quality** workflow runs on pushes and pull requests. It tests the shared Rust core, the Windows desktop backend, and the frontend; it does not produce release installers. The Pages workflow deploys `docs/` and does not need the native release secrets. GitHub-hosted runners cannot read ignored files from your local checkout, so native releases use the repository Actions secrets below.
 
 ## Required GitHub Actions secrets
 
 The release workflow deliberately stops if release signing or Google Drive OAuth credentials are missing. Android must use the same keystore that signed the installed production APK; Tauri updater artifacts must use the private key that matches the public key committed in `src-tauri/tauri.conf.json`. Both native builds also need the same `GOOGLE_DESKTOP_CLIENT_ID` and `GOOGLE_DESKTOP_CLIENT_SECRET` already used by local builds, or Drive sign-in would be absent from the release.
+
+The required repository Actions secret names are:
+
+- `GOOGLE_DESKTOP_CLIENT_ID`
+- `GOOGLE_DESKTOP_CLIENT_SECRET`
+- `ANDROID_KEYSTORE_BASE64`
+- `ANDROID_KEYSTORE_PASSWORD`
+- `ANDROID_KEY_ALIAS`
+- `ANDROID_KEY_PASSWORD`
+- `TAURI_SIGNING_PRIVATE_KEY`
+- `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`
+
+The Tauri updater signature is not a Windows Authenticode signature. No Windows publisher certificate is configured, so Windows may display an unknown-publisher or SmartScreen warning.
 
 Set the Drive credentials from the ignored root `.env` file without printing their values:
 

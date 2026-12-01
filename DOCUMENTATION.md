@@ -2,7 +2,7 @@
 
 Semester is a local-first, cross-platform academic workspace for **Windows Desktop** (Tauri v2 + React + Rust) and **Android** (Jetpack Compose + Kotlin + Rust via UniFFI).
 
-Website & Downloads: [https://kuberbassi.github.io/semester/](https://kuberbassi.github.io/semester/)
+Website & Downloads: [https://semester.kuberbassi.com/](https://semester.kuberbassi.com/)
 
 ---
 
@@ -67,7 +67,7 @@ When computing GGSIPU Ordinance 11 SGPA & CGPA:
 ## 5. Verification & Release Pipelines
 
 - **Rust Core tests**: `cargo test --manifest-path semester-core/Cargo.toml`
-- **Desktop backend tests**: `cargo test --manifest-path src-tauri/Cargo.toml`
-- **Frontend & domain checks**: `npm run quality`
-- **GitHub Pages**: Automatic deploy on pushes to `main` touching `docs/**` (`.github/workflows/pages.yml`).
-- **GitHub Releases**: Automatic multi-platform build and publish on `v*` tags (`.github/workflows/release.yml`).
+- **Frontend & domain checks**: `npm run test:unit` and `npm run build --workspace frontend`
+- **Windows desktop backend**: `cargo test --manifest-path src-tauri/Cargo.toml --lib` on `windows-latest`.
+- **GitHub Pages**: Automatic deploy on pushes to `main` touching `docs/**` (`.github/workflows/pages.yml`); no release secrets required.
+- **Native GitHub Releases**: Builds and signs the Android APK and Tauri updater bundle for the Windows NSIS installer on `v*` or `semester-v*` tags, or a manual **Release Native Apps** run (`.github/workflows/release.yml`). Requires the eight repository Actions secrets documented in [docs/RELEASING.md](docs/RELEASING.md); local ignored key files are not available to runners. The updater signature is not Windows Authenticode code signing.

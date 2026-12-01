@@ -27,8 +27,8 @@ Get the latest installers directly from [semester.kuberbassi.com](https://semest
 
 | Platform | Package | Requirements |
 | :--- | :--- | :--- |
-| **Windows Desktop** | `Semester_1.0.0_x64-setup.exe` (NSIS) &amp; portable `Semester.exe` | Windows 10 / 11 (64-bit) |
-| **Android** | `Semester-v1.0.0-android.apk` (ARM64 + x86_64) | Android 8.0+ (API 26+) |
+| **Windows Desktop** | Latest NSIS setup installer from GitHub Releases | Windows 10 / 11 (64-bit) |
+| **Android** | Latest signed APK from GitHub Releases (ARM64 + x86_64) | Android 8.0+ (API 26+) |
 
 ---
 
@@ -64,7 +64,8 @@ semester/
 
 ### Prerequisites
 - **Node.js 22+**, **Rust stable**, **JDK 21**
-- For Android: **Android SDK + NDK** and `cargo-ndk`
+- For Windows installers: **NSIS 3+**
+- For Android: **Android SDK + NDK 27.2.12479018** and `cargo-ndk`
 
 ### Windows Desktop (Tauri v2)
 ```powershell
@@ -80,7 +81,7 @@ powershell -ExecutionPolicy Bypass -File scripts/android-dev.ps1 build -Release
 ```
 
 ### Publishing signed app updates
-See [docs/RELEASING.md](docs/RELEASING.md) for the GitHub Actions release workflow, signing secrets, and one-time update migration notes.
+GitHub Actions builds and publishes both native apps on `vX.Y.Z` or `semester-vX.Y.Z` tags, or when **Release Native Apps** is run manually. CI needs the signing and OAuth repository secrets; local ignored key files are not available to GitHub-hosted runners. See [docs/RELEASING.md](docs/RELEASING.md) for setup details and one-time update migration notes. The Tauri updater signature is not an Authenticode publisher signature for Windows.
 
 ---
 

@@ -1,4 +1,7 @@
 import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
@@ -22,6 +25,39 @@ test('release version script accepts both supported tag prefixes', () => {
             },
         });
         assert.equal(output.trim(), `Prepared release v${version} (Android versionCode 3).`);
+    }
+});
+
+test('Tauri updater manifest uses the actual release tag', () => {
+    const scriptPath = fileURLToPath(new URL('../scripts/create-tauri-update-manifest.mjs', import.meta.url));
+    const releaseAssets = mkdtempSync(join(tmpdir(), 'semester-release-assets-'));
+    const installerName = 'Semester_1.2.3_x64-setup.exe';
+
+    try {
+        writeFileSync(join(releaseAssets, installerName), 'installer');
+        writeFileSync(join(releaseAssets, `${installerName}.sig`), 'test-signature');
+
+        for (const [refType, refName, expectedTag] of [
+            ['tag', 'semester-v1.2.3', 'semester-v1.2.3'],
+            ['branch', 'main', 'v1.2.3'],
+        ]) {
+            execFileSync(process.execPath, [scriptPath, releaseAssets], {
+                encoding: 'utf8',
+                env: {
+                    ...process.env,
+                    SEMESTER_RELEASE_VERSION: '1.2.3',
+                    GITHUB_REF_TYPE: refType,
+                    GITHUB_REF_NAME: refName,
+                },
+            });
+            const manifest = JSON.parse(readFileSync(join(releaseAssets, 'latest.json'), 'utf8'));
+            assert.equal(
+                manifest.platforms['windows-x86_64'].url,
+                `https://github.com/kuberbassi/semester/releases/download/${expectedTag}/${installerName}`,
+            );
+        }
+    } finally {
+        rmSync(releaseAssets, { recursive: true, force: true });
     }
 });
 

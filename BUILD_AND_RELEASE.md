@@ -17,7 +17,7 @@ To restore on a fresh PC:
 
 ## 1. Choose a Release Version
 
-The **Release Native Apps** workflow owns production versioning. Push a `vX.Y.Z` tag or run the workflow manually with `release_version: X.Y.Z` (without `v`). It sets the Windows and Android versions consistently and allocates Android's increasing `versionCode`; do not edit version fields by hand for a workflow release.
+The **Release Native Apps** workflow owns production versioning. Push either a `vX.Y.Z` or `semester-vX.Y.Z` tag, or run the workflow manually with `release_version: X.Y.Z` (without a prefix). It sets the Windows and Android versions consistently and allocates Android's increasing `versionCode`; do not edit version fields by hand for a workflow release. Local `.env`, keystore, and Tauri signing files are not visible to GitHub Actions; configure the repository secrets described in [docs/RELEASING.md](docs/RELEASING.md).
 
 ---
 ## 2. Run All Tests
@@ -28,6 +28,8 @@ cargo test --manifest-path src-tauri/Cargo.toml --lib
 npm.cmd run test:unit
 npm.cmd run build --workspace frontend
 ```
+
+The **Code quality** GitHub Actions workflow runs the shared Rust tests, Windows desktop backend tests, and frontend tests/build on pushes and pull requests. It does not publish installers.
 
 ---
 
@@ -60,6 +62,9 @@ adb install -r semester-android\app\build\outputs\apk\release\app-release.apk
 ## 4. Build Windows Desktop (.exe + NSIS Installer)
 
 ```powershell
+# Install once if NSIS is not already available.
+choco install nsis --yes --no-progress
+
 npx.cmd @tauri-apps/cli@2 build --bundles nsis
 ```
 
@@ -67,7 +72,7 @@ npx.cmd @tauri-apps/cli@2 build --bundles nsis
 - Installer: `src-tauri\target\release\bundle\nsis\Semester_<VERSION>_x64-setup.exe`
 - Portable: `src-tauri\target\release\Semester.exe`
 
-*(If Tauri prints a `TAURI_SIGNING_PRIVATE_KEY` message at the very end, the `.exe` and setup installer above were already built cleanly; that message only applies if you want signed auto-updater `.sig` files — see `docs/RELEASING.md` for GitHub Actions release secrets.)*
+**(The Tauri updater signature is separate from Windows Authenticode code signing. See `docs/RELEASING.md` for GitHub Actions release secrets.)*
 
 ---
 
@@ -82,7 +87,7 @@ git commit -m "your short update message"
 git push origin main
 ```
 
-GitHub Actions will automatically run **Code quality** tests and deploy any `docs/` website changes to **https://semester.kuberbassi.com/**.
+GitHub Actions runs **Code quality** on pushes and pull requests, including Rust core, Windows desktop backend, and frontend checks. Changes under `docs/` deploy to **https://semester.kuberbassi.com/**. Native installers are built only by **Release Native Apps** after a supported tag push or manual workflow run.
 
 ---
 
@@ -94,8 +99,8 @@ To publish from a tag:
 
 ```powershell
 $ver = "1.1.0"
-git tag "v$ver"
-git push origin "v$ver"
+git tag "semester-v$ver"
+git push origin "semester-v$ver"
 ```
 
-Or open **Actions → Release Native Apps → Run workflow** and enter the version without the leading `v`. The workflow publishes the matching Windows installer, Android APK, and both update manifests. The landing page reads the latest GitHub release for its download links.
+You can also use a `v$ver` tag. Or open **Actions → Release Native Apps → Run workflow** and enter the version without a prefix. The workflow builds the Windows NSIS installer and Android APK on GitHub, then publishes them with both update manifests. The Tauri updater signature is not Windows Authenticode code signing. The landing page reads the latest GitHub release for its download links.
