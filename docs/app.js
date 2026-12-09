@@ -13,6 +13,8 @@
 
   // ── Theme Toggle (Obsidian Dark / Porcelain Light) ─────────────────────────
   var themeToggle = document.getElementById('theme-toggle');
+  var mobileThemeToggle = document.getElementById('mobile-theme-toggle');
+  var mobileThemeLabel = document.getElementById('mobile-theme-label');
   var sunIcon = document.getElementById('theme-icon-sun');
   var moonIcon = document.getElementById('theme-icon-moon');
 
@@ -22,19 +24,26 @@
       sunIcon.style.display = current === 'dark' ? 'block' : 'none';
       moonIcon.style.display = current === 'light' ? 'block' : 'none';
     }
+    if (mobileThemeToggle && mobileThemeLabel) {
+      var label = current === 'dark' ? 'Light mode' : 'Dark mode';
+      mobileThemeLabel.textContent = label;
+      mobileThemeToggle.setAttribute('aria-label', 'Switch to ' + label.toLowerCase());
+      var icon = mobileThemeToggle.querySelector('i');
+      if (icon) icon.className = current === 'dark' ? 'ph ph-sun' : 'ph ph-moon';
+    }
   }
   syncThemeIcons();
 
-  if (themeToggle) {
-    themeToggle.addEventListener('click', function () {
+  function toggleTheme() {
       var next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
       document.documentElement.setAttribute('data-theme', next);
       try {
         localStorage.setItem('semester_site_theme', next);
       } catch (_) { /* ignore */ }
       syncThemeIcons();
-    });
   }
+  if (themeToggle) themeToggle.addEventListener('click', toggleTheme);
+  if (mobileThemeToggle) mobileThemeToggle.addEventListener('click', toggleTheme);
 
   // ── Mobile Navigation Drawer ───────────────────────────────────────────────
   var mobileMenuBtn = document.getElementById('mobile-menu-btn');
@@ -43,6 +52,8 @@
   function setMobileMenu(open) {
     if (!mobileMenuBtn || !mobileNav) return;
     mobileNav.classList.toggle('open', open);
+    mobileNav.inert = !open;
+    mobileNav.setAttribute('aria-hidden', open ? 'false' : 'true');
     mobileMenuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
     mobileMenuBtn.setAttribute('aria-label', open ? 'Close navigation menu' : 'Open navigation menu');
   }
@@ -59,6 +70,15 @@
     }
     window.addEventListener('resize', function () {
       if (window.innerWidth > 900) setMobileMenu(false);
+    });
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && mobileNav.classList.contains('open')) {
+        setMobileMenu(false);
+        mobileMenuBtn.focus();
+      }
+    });
+    document.addEventListener('click', function (event) {
+      if (mobileNav.classList.contains('open') && !mobileNav.contains(event.target) && !mobileMenuBtn.contains(event.target)) setMobileMenu(false);
     });
   }
 
