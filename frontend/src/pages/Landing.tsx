@@ -463,7 +463,7 @@ const Landing: React.FC = () => {
                         <BrandLogo size={22} />
                         <span className="font-semibold text-white/80">Semester</span>
                         <span>•</span>
-                        <span>{getCopyrightYears()} Kuber Bassi</span>
+                        <span>&copy; {getCopyrightYears()} <a href="https://kuberbassi.com" target="_blank" rel="noopener noreferrer" style={{ color: "inherit", textDecoration: "none" }}>Kuber Bassi</a></span>
                     </div>
 
                     <div className="flex items-center gap-6">

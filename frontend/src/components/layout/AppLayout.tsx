@@ -121,7 +121,7 @@ const AppLayout: React.FC = () => {
                 <footer className="w-full max-w-[1280px] mx-auto px-5 sm:px-8 lg:px-10 pt-4 pb-24 md:pb-6 border-t border-on-surface/[0.06] relative z-10">
                     <div className="flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] font-medium text-on-surface-variant/50">
                         <span>
-                            &copy; {getCopyrightYears(2025)} Semester &middot; Crafted by{' '}
+                            &copy; {getCopyrightYears(2025)}{' '}
                             <ExternalLink href="https://kuberbassi.com" className="text-on-surface-variant/75 hover:text-primary transition-colors"
                             >
                                 Kuber Bassi

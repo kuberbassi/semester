@@ -139,7 +139,7 @@ const Login: React.FC = () => {
             <footer className="w-full max-w-7xl px-6 z-10">
                 <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4 border-t border-on-surface/[0.08]">
                     <p className="text-[11px] text-on-surface-variant/60 font-medium">
-                        &copy; {getCopyrightYears(2025)} Semester &mdash; built by{' '}
+                        &copy; {getCopyrightYears(2025)}{' '}
                         <a
                             href="https://kuberbassi.com"
                             target="_blank"

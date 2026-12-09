@@ -108,7 +108,7 @@ const DesktopLaunch: React.FC = () => {
             <footer className="relative z-10 w-full px-7 py-4 border-t border-on-surface/[0.06]">
                 <div className="max-w-5xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-on-surface-variant/55 font-medium">
                     <span>
-                        &copy; {getCopyrightYears(2025)} Semester &middot; Built by{' '}
+                        &copy; {getCopyrightYears(2025)}{' '}
                         <ExternalLink href="https://kuberbassi.com" className="hover:text-primary transition-colors">Kuber Bassi</ExternalLink>
                     </span>
                     <div className="flex items-center gap-4">
