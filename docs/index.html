@@ -116,7 +116,10 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Outfit:wght@700;800&display=swap" rel="stylesheet" />
 
   <script src="./theme.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1/src/regular/style.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1/src/brands/style.css" />
   <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./redesign.css" />
 </head>
 <body>
   <div class="ambient-backdrop" aria-hidden="true"></div>
@@ -132,7 +135,8 @@
 
       <nav class="nav-links" aria-label="Primary navigation">
         <a href="#downloads">Downloads</a>
-        <a href="#architecture">Architecture</a>
+        <a href="#story">Features</a>
+        <a href="#architecture">Under the hood</a>
         <a href="#security">Security</a>
         <a href="#install">Install Guide</a>
         <a href="#about">About</a>
@@ -170,7 +174,8 @@
     <nav class="mobile-nav" id="mobile-nav" aria-label="Mobile navigation">
       <div class="container mobile-nav-inner">
         <a href="#downloads">Downloads</a>
-        <a href="#architecture">Architecture</a>
+        <a href="#story">Features</a>
+        <a href="#architecture">Under the hood</a>
         <a href="#security">Security</a>
         <a href="#install">Install Guide</a>
         <a href="#about">About Creator</a>
@@ -188,13 +193,11 @@
             <span id="hero-release-text">Windows x64 &amp; Android installers</span>
           </a>
 
-          <h1>
-            Your semester,<br />
-            <span class="gradient-text">engineered locally.</span>
-          </h1>
+          <p class="hero-kicker"><span>THE STUDENT WORKSPACE</span><span>01 / 04</span></p>
+          <h1><span class="hero-line">Make room</span><br /><span class="hero-line">for <em>the work.</em></span></h1>
 
           <p class="hero-sub">
-            A native, offline-first academic workspace built on Rust and local SQLite. Track attendance with sub-millisecond updates, manage schedules, sync IPU ExamWeb results, and back up privately to your own Google Drive.
+            Classes, attendance, notes, and results. Everything your semester needs, together in one quiet place.
           </p>
 
           <div class="hero-cta-row">
@@ -206,20 +209,21 @@
               </svg>
               <span id="primary-download-label">Download for Windows (x64)</span>
             </a>
-            <a href="#downloads" class="btn btn-secondary btn-lg">All Installers</a>
+            <a href="#story" class="text-link">See what’s inside <i class="ph ph-arrow-down-right" aria-hidden="true"></i></a>
           </div>
 
           <div class="hero-meta-strip tabular">
             <span id="primary-download-meta">Windows 10 / 11 (x64) · Choose the current installer on GitHub</span>
             <span class="meta-sep" aria-hidden="true"></span>
-            <span>Local SQLite (&lt;1 ms)</span>
+            <span>Works offline</span>
             <span class="meta-sep" aria-hidden="true"></span>
-            <span>Zero Telemetry</span>
+            <span>Your data stays yours</span>
             <span class="meta-sep" aria-hidden="true"></span>
             <span>MIT License</span>
           </div>
         </div>
 
+        <div class="preview-caption"><span>YOUR SEMESTER, AT A GLANCE</span><span>TAKE IT FOR A SPIN <i class="ph ph-arrow-down" aria-hidden="true"></i></span></div>
         <!-- Interactive Native App Window Preview -->
         <div class="app-showcase-wrap">
           <div class="app-window" role="region" aria-label="Interactive Semester desktop workspace preview">
@@ -450,13 +454,25 @@
       </div>
     </section>
 
+    <section class="story section" id="story">
+      <div class="container">
+        <div class="story-intro"><span class="eyebrow">A LITTLE MORE HEADSPACE</span><h2>Less keeping track.<br /><em>More getting there.</em></h2><p>College has enough moving parts. Semester brings the important ones into focus.</p></div>
+        <div class="story-list">
+          <article class="story-row"><span class="story-number">01 / ATTENDANCE</span><div><h3>Know where you stand.</h3><p>See your attendance at a glance, and know how many classes you can miss or need to attend.</p></div><i class="ph ph-chart-pie-slice story-icon" aria-hidden="true"></i></article>
+          <article class="story-row"><span class="story-number">02 / TIMETABLE</span><div><h3>Find your next class.</h3><p>A clear view of your week, with the current and upcoming classes right where you need them.</p></div><i class="ph ph-calendar-blank story-icon" aria-hidden="true"></i></article>
+          <article class="story-row"><span class="story-number">03 / YOUR WORK</span><div><h3>Keep the details close.</h3><p>Notes, practicals, exam dates, and IPU results live alongside the rest of your semester.</p></div><i class="ph ph-notebook story-icon" aria-hidden="true"></i></article>
+          <article class="story-row"><span class="story-number">04 / YOUR DATA</span><div><h3>Take it with you.</h3><p>Work offline on Windows and Android. Back up and sync through your own Google Drive when you choose.</p></div><i class="ph ph-cloud-check story-icon" aria-hidden="true"></i></article>
+        </div>
+      </div>
+    </section>
+
     <!-- Downloads Matrix -->
     <section class="section" id="downloads">
       <div class="container">
         <div class="section-header">
           <span class="eyebrow">Official Distribution</span>
-          <h2>Download Semester</h2>
-          <p>Installers are built directly from source and published via GitHub Releases. Pick your platform below.</p>
+          <h2>Ready when you are.</h2>
+          <p>Free, open source, and made for the devices you already use.</p>
         </div>
 
         <div class="downloads-grid">
@@ -464,10 +480,7 @@
           <article class="dl-card recommended" id="card-windows">
             <div>
               <div class="dl-top">
-                <div class="platform-icon" aria-hidden="true">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M3 5.55 10.35 4.5v7.05H3V5.55Zm8.3-1.18L21 3v8.55h-9.7V4.37ZM3 12.45h7.35v7.05L3 18.45v-6Zm8.3 0H21V21l-9.7-1.37v-7.18Z"></path>
-                  </svg>
+                <div class="platform-icon" aria-hidden="true"><i class="ph ph-windows-logo"></i>
                 </div>
                 <span class="rec-badge" id="win-badge">Windows Desktop</span>
               </div>
@@ -494,11 +507,7 @@
           <article class="dl-card" id="card-android">
             <div>
               <div class="dl-top">
-                <div class="platform-icon" aria-hidden="true">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="5" y="2" width="14" height="20" rx="2"></rect>
-                    <line x1="12" y1="18" x2="12.01" y2="18"></line>
-                  </svg>
+                <div class="platform-icon" aria-hidden="true"><i class="ph ph-device-mobile"></i>
                 </div>
                 <span class="rec-badge" id="android-badge" style="background:var(--bg-subtle);border-color:var(--border);color:var(--text-secondary);">Mobile</span>
               </div>
@@ -523,12 +532,7 @@
           <article class="dl-card">
             <div>
               <div class="dl-top">
-                <div class="platform-icon" aria-hidden="true">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
-                    <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
-                    <line x1="12" y1="22.08" x2="12" y2="12"></line>
-                  </svg>
+                <div class="platform-icon" aria-hidden="true"><i class="ph ph-package"></i>
                 </div>
                 <span class="rec-badge" style="background:var(--bg-subtle);border-color:var(--border);color:var(--text-secondary);">Releases</span>
               </div>
@@ -698,6 +702,9 @@
             </ol>
           </div>
         </div>
+      </div>
+    </section>
+
     <!-- About the Creator -->
     <section class="section" id="about">
       <div class="container">
@@ -760,5 +767,6 @@
   </footer>
 
   <script src="./app.js" defer></script>
+  <script type="module" src="./motion.js"></script>
 </body>
 </html>
