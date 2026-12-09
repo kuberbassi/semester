@@ -113,6 +113,9 @@
     var androidFile = document.getElementById('android-filename');
     var androidSize = document.getElementById('android-size');
     var primaryLabel = document.getElementById('primary-download-label');
+    var primaryPlatformIcon = document.getElementById('primary-platform-icon');
+    var winDownloadLabel = document.getElementById('win-download-label');
+    var androidDownloadLabel = document.getElementById('android-download-label');
     var primaryMeta = document.getElementById('primary-download-meta');
     var cardWin = document.getElementById('card-windows');
     var cardAndroid = document.getElementById('card-android');
@@ -130,8 +133,11 @@
     if (hashCommand) hashCommand.textContent = 'Get-FileHash "$env:USERPROFILE\\Downloads\\YOUR-INSTALLER.exe" -Algorithm SHA256';
     if (androidFile) androidFile.textContent = releaseState.androidName;
     if (androidSize) androidSize.textContent = releaseState.androidSize;
+    if (winDownloadLabel) winDownloadLabel.textContent = releaseState.hasWindowsInstaller ? 'Download for Windows' : 'View Windows releases';
+    if (androidDownloadLabel) androidDownloadLabel.textContent = releaseState.hasAndroidApk ? 'Download for Android' : 'View Android releases';
 
     if (platform === 'android') {
+      if (primaryPlatformIcon) primaryPlatformIcon.setAttribute('href', '#icon-android');
       if (cardWin) cardWin.classList.remove('recommended');
       if (cardAndroid) cardAndroid.classList.add('recommended');
       if (primaryLabel) primaryLabel.textContent = releaseState.hasAndroidApk ? 'Download for Android (APK)' : 'View Android releases';

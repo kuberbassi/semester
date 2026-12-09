@@ -5,7 +5,7 @@
 <h1 align="center">Semester</h1>
 
 <p align="center">
-  <strong>Local-first academic workspace for Windows &amp; Android.</strong><br />
+  <strong>Local-first academic workspace for Windows &amp; Android, powered by a shared Rust and SQLite core.</strong><br />
   Track attendance, live timetables, IPU ExamWeb results, practicals, exam dates, and notes — all stored locally on your device with private 2-way Google Drive sync.
 </p>
 
@@ -34,16 +34,22 @@ Get the latest installers directly from [semester.kuberbassi.com](https://semest
 
 ## Key Features
 
-- **Instant Local-First Engine**: Powered by a shared Rust + SQLite (WAL) core (`semester-core`) across Windows and Android — sub-millisecond reads/writes and 100% offline capable.
+- **Local-First Engine**: Shared Rust logic and SQLite storage across Windows and Android. Core workspace features work offline.
 - **Dashboard & Bunk Guard**: Live liquid attendance gauges, safe-skip / recovery calculations, medical leave adjustments, and slot-ordered **Today's Classes** with real-time period indicators (`Red` done · `Green` active · `Blue` upcoming).
 - **Timetable & Calendar Attendance**: Monday–Friday timetable builder with linked course classrooms, Monday–Sunday attendance calendar, Present / Absent / Medical / Substituted (linked to enrolled courses) / Cancelled tracking, and offline **2-Way QR Timetable Share & Camera Scanner**.
 - **IPU ExamWeb Results Vault**: Direct `examweb.ggsipu.ac.in` sync with manual CAPTCHA verification, automatic profile linking, smart credit fallback (`Theory = 3`, `Lab / Engineering Graphics = 1`, `NUES / HVPE = 2`), CGPA/SGPA analytics, and printable PDF transcript export.
 - **Academic Studio**: Rich notes & checklists with **Exam Mode** (Google-Calendar-style upcoming exam & practical alerts), Practicals/Assignments & Hardcopy tracker, and self-paced Online Courses tracker.
-- **Private 2-Way Google Drive Sync**: Syncs conflict-free snapshots directly to your own hidden Google Drive `appDataFolder` with empty-device upload protection and automatic local safety backups.
-- **Android Home Screen Widget & Schedule Alerts**: Glanceable live/next class widget with 1-tap marking and clean pre-class & exam reminders.
+- **Private 2-Way Google Drive Sync**: Merges per-device snapshots in your hidden Google Drive `appDataFolder`, with empty-device upload protection and rolling backups. Concurrent edits use timestamp-based rules; see the [sync documentation](DOCUMENTATION.md#conflict-behavior-and-limits) for limitations.
+- **Android Schedule Alerts**: Pre-class and exam reminders.
 - **Built-In Local AI + Optional BYOK**: Instant offline academic assistant out of the box, plus optional bring-your-own Gemini or Groq API key encrypted locally.
 
 ---
+
+## How it fits together
+
+The Windows app uses React and a Tauri host; the Android app uses Jetpack Compose and calls the shared Rust core through UniFFI. Local SQLite holds each device's workspace. Google Drive sync is optional: when it runs, devices merge peer snapshots and publish their own state. The core contains attendance calculations, result parsing, QR sharing and merge rules, with platform-specific services around them.
+
+The [architecture documentation](DOCUMENTATION.md#5-architecture-and-synchronization) includes diagrams, the offline and sync lifecycle, conflict and recovery limits, academic calculations and ExamWeb integration.
 
 ## Repository Structure
 
@@ -52,7 +58,7 @@ semester/
 ├── semester-core/       # Shared Rust + SQLite workspace, math, IPU parser, QR & CRDT sync engine
 ├── src-tauri/           # Windows Desktop Tauri v2 backend (SQLite, DPAPI crypto, Drive sync, IPU)
 ├── frontend/            # React + TypeScript + Vite desktop UI
-├── semester-android/    # Native Jetpack Compose Android app (UniFFI Rust bridge, Glance widget, CameraX QR)
+├── semester-android/    # Native Jetpack Compose Android app (UniFFI Rust bridge, CameraX QR)
 ├── docs/                # GitHub Pages download & landing site (https://semester.kuberbassi.com/)
 ├── scripts/             # Android build/deploy helper scripts
 └── tests/               # Unit quality tests

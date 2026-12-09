@@ -10,10 +10,10 @@ Website & Downloads: [https://semester.kuberbassi.com/](https://semester.kuberba
 
 | Directory | Role |
 | :--- | :--- |
-| `semester-core/` | Shared Rust library (`v0.2.0`): SQLite WAL workspace schema, medical-adjusted attendance math, bunk guard, 4-tier GGSIPU credit resolver, IPU ExamWeb parser, compact `SEMQR2` timetable QR codec, and lossless CRDT 2-way sync merge. |
+| `semester-core/` | Shared Rust library: SQLite workspace, attendance and result calculations, ExamWeb parsing, timetable QR codec, and snapshot merge. |
 | `src-tauri/` | Native Windows Desktop Tauri v2 host: SQLite engine, Windows DPAPI secret encryption, localhost loopback PKCE Google Drive sync, live IPU ExamWeb session client, and offline/BYOK AI assistant. |
 | `frontend/` | React 19 + TypeScript + Vite desktop UI styled with Obsidian Dark & Studio Light themes. |
-| `semester-android/` | Native Android app (minSdk 26, targetSdk 35, compileSdk 36): Jetpack Compose 120Hz UI, CameraX + ZXing offline QR scanner, Jetpack Glance home screen widget, AlarmManager schedule/exam alerts, and WorkManager background Drive sync. |
+| `semester-android/` | Native Android app: Jetpack Compose, Kotlin, generated UniFFI bindings, QR scanning, schedule alerts, and WorkManager background sync. |
 | `docs/` | Static landing & installer download page deployed automatically to GitHub Pages via `.github/workflows/pages.yml`. |
 | `.github/workflows/` | Automated CI (`quality.yml`), GitHub Pages deployment (`pages.yml`), and tagged multi-platform releases (`release.yml`). |
 
@@ -22,8 +22,8 @@ Website & Downloads: [https://semester.kuberbassi.com/](https://semester.kuberba
 ## 2. Local Data Storage & Safety
 
 - **SQLite WAL Mode**: Both Desktop (`semester_desktop_v2.db`) and Android (`semester_workspace_v2.db`) run SQLite in WAL mode with foreign keys enabled and atomic transactions.
-- **Automatic Local Safety Snapshots**: Before any destructive backup import, wipe, or factory reset, a timestamped JSON snapshot is atomically saved inside `safety_backups/` (keeping the 5 most recent snapshots).
-- **Empty-Device Sync Protection**: When a fresh/empty device links to Google Drive, it pulls and merges remote state first and never uploads an empty workspace shell or empty rolling backup over existing cloud data.
+- **Desktop Safety Snapshots**: The desktop database creates local safety snapshots before backup import and workspace wipe operations. See `src-tauri/src/db.rs` for the relevant paths and error handling.
+- **Empty-Device Sync Protection**: A sync pulls available peer snapshots before deciding whether to upload; an empty workspace is not uploaded or used to create a rolling backup.
 - **Zero Telemetry**: No analytics servers or third-party databases store student records. Sync lives strictly inside the user's private Google Drive `appDataFolder`.
 
 ---
@@ -42,7 +42,7 @@ When computing GGSIPU Ordinance 11 SGPA & CGPA:
 1. **Manual override** saved on the Result row (also syncs back to the linked Dashboard subject).
 2. **Linked Dashboard subject** matched by canonical subject code, normalized name, or abbreviation.
 3. **Explicit portal credits** (when provided by ExamWeb).
-4. **Smart fallback** when credits are unavailable:
+4. **Known IPU scheme entries and fallback** when credits are unavailable. The resolver first checks known subject codes, then uses category defaults:
    - Labs, Practicals, Workshop, Engineering Graphics / Drawing / CAD → **1 credit**
    - NUES, HVPE, Human Values, Ethics, Constitution, UHV → **2 credits**
    - Theory subjects → **3 credits**
@@ -64,7 +64,59 @@ When computing GGSIPU Ordinance 11 SGPA & CGPA:
 
 ---
 
-## 5. Verification & Release Pipelines
+## 5. Architecture and synchronization
+
+```mermaid
+flowchart LR
+    UI[Windows React UI] --> Host[Tauri commands / Windows host]
+    Android[Android Compose UI] --> Kotlin[Kotlin repository]
+    Kotlin -->|UniFFI generated bindings| Core[Shared Rust core]
+    Host --> Core
+    Host --> WDB[(Windows SQLite)]
+    Core --> ADB[(Android SQLite)]
+    Host --> Drive[Google Drive appDataFolder]
+    Kotlin --> Drive
+    Host --> Portal[IPU ExamWeb]
+```
+
+The shared crate contains academic calculations, workspace and database operations, result parsing, QR encoding and the snapshot merge implementation. Windows uses a Tauri host and also has platform-specific database and network code; Android calls the exported Rust API through generated UniFFI Kotlin bindings and a native library. The UIs, authentication, scheduling and platform services remain platform-specific. Start with `semester-core/src/lib.rs`, `semester-core/src/workspace.rs`, `src-tauri/src/drive_sync.rs` and `semester-android/app/src/main/java/com/semester/app/core/CoreRepository.kt`.
+
+### Offline-first lifecycle
+
+```mermaid
+flowchart TD
+    Edit[User changes workspace] --> Local[(Local SQLite)]
+    Local -->|Drive connected and sync runs| Pull[Read changed peer snapshots]
+    Pull --> Merge[Merge into local workspace]
+    Merge --> Empty{Workspace empty?}
+    Empty -->|No and changed| Push[Upload device snapshot and maintain rolling backups]
+    Empty -->|Yes| Skip[Skip empty upload]
+    Pull -->|Network or authentication failure| Retry[Keep local data; sync again when available]
+```
+
+Local SQLite is the primary workspace, and normal edits do not need Drive. Connecting Drive is optional. When a sync is triggered and connectivity and authorization permit it, the clients read changed peer device files, merge them into local state, then upload their own nonempty snapshot if needed. Sync can run automatically when enabled or be requested manually; reconnection alone is not a guarantee of immediate completion. Errors are surfaced by the clients and a later sync can retry. A fresh device with no peers and no subjects can fall back to a rolling backup.
+
+Drive access uses `drive.appdata` and separate per-device snapshot files inside the application's hidden `appDataFolder`. Content hashes and peer modification times avoid some redundant transfers. Rolling cloud backups provide recovery points; desktop additionally creates local safety snapshots before destructive operations. These mechanisms reduce risk but are not a substitute for keeping an independent export.
+
+### Conflict behavior and limits
+
+The shared merge matches records by entity keys. For many competing records it chooses the later timestamp; an equal timestamp is resolved deterministically using canonical JSON. Note content and archive state are resolved separately. Timestamped tombstones propagate deletions and suppress older matching records. Profiles also preserve nonempty identity fields from the other snapshot where possible.
+
+This produces a deterministic merged snapshot for the supported merge rules, not preservation of every concurrent edit. Two offline edits to the same field can result in one winning; timestamp ordering depends on device clocks. Tombstones are pruned after 45 days by the sync clients, so a device returning after a long absence can carry stale state. Network errors, interrupted uploads, incomplete backup coverage, and concurrent changes can still require attention. Check the sync status and maintain exports for important data. See `semester-core/src/sync.rs` and the platform sync engines for entity-specific rules.
+
+### Academic calculations
+
+The core computes subject and overall attendance from attended and eligible totals. For a target `T`, safe skips solve `attended / (total + skips) >= T`; recovery solves `(attended + classes) / (total + classes) >= T`. The implementation handles the 100% target separately. Medical-adjusted functions subtract medical counts from the relevant totals, while attendance statuses determine how individual marks affect the stored counters. See `semester-core/src/calculations.rs` and the workspace attendance implementation for details and edge cases.
+
+SGPA is the sum of credit-weighted grade points divided by total credits; cumulative calculations use semester credit weights. When result credits are absent, the workspace can use a manual override, match a dashboard subject, use portal credits, or apply a subject-type fallback. Audit/non-credit subjects can carry zero credits; typical fallbacks include theory 3, labs 1 and NUES/HVPE 2. These are application estimates, so check them against the official scheme and correct them where needed.
+
+### ExamWeb boundary
+
+The desktop client opens an ExamWeb session and presents the portal's CAPTCHA for the student to enter; it does not bypass it. Depending on the portal login form, the client applies the portal's password-plus-CAPTCHA hash before submitting credentials. Returned result data is parsed and normalized locally and saved in the workspace. Accessing the portal requires connectivity and depends on the external service; previously saved results remain available offline. See `src-tauri/src/ipu.rs` and `semester-core/src/results.rs`.
+
+---
+
+## 6. Verification & Release Pipelines
 
 - **Rust Core tests**: `cargo test --manifest-path semester-core/Cargo.toml`
 - **Frontend & domain checks**: `npm run test:unit` and `npm run build --workspace frontend`

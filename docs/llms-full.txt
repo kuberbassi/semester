@@ -11,6 +11,9 @@ Semester is a native, offline-first academic workspace for **Windows (x64)** and
 
 Users can run Semester 100% offline with zero sign-in, or optionally connect their own Google account to sync snapshots privately across Windows and Android via Google Drive's hidden `appDataFolder`.
 
+Architecture and sync details: https://github.com/kuberbassi/semester/blob/main/DOCUMENTATION.md
+Sync merges records using timestamp-based rules, with deterministic tie-breaking and deletion markers. Concurrent edits to the same record can overwrite one another; deletion markers are pruned after 45 days, so long-offline devices can carry stale state. Sync is not a guarantee against data loss.
+
 ## 2. Platforms & Download Artifacts
 When a native release is published, the static landing page at https://semester.kuberbassi.com/ reads the public GitHub Releases API in the browser and links directly to trusted assets. It does not use a Semester application server:
 
@@ -24,7 +27,7 @@ When a native release is published, the static landing page at https://semester.
 ## 3. Feature Breakdown
 
 ### Dashboard & Attendance Engine
-- Instant local SQLite updates (<1 ms) with live liquid progress gauges.
+- Local SQLite updates with attendance gauges.
 - Real-time safe-bunk calculator (how many classes can be missed safely while staying above target percentage) and recovery calculator (exact consecutive classes needed to return to target).
 - Configurable global attendance target (default 75%) and warning buffer, synced seamlessly across devices.
 - **Today's Classes**: Automatically ordered chronologically by timetable slot with live period status dots (Red = completed, Green = currently in progress, Blue = upcoming) plus quick Present / Absent / Advanced marking controls.
@@ -46,8 +49,7 @@ When a native release is published, the static landing page at https://semester.
 - **Practicals, Assignments & Hardcopy Tracking**: Manage practical files, completed counts, assignment totals, and hardcopy submission status — shown only for subjects with Practical or Assignment categories enabled, staying strictly synchronized between the Dashboard subject sheet and the Practicals hub.
 - **Online Courses**: Track self-paced courses (Coursera, Udemy, NPTEL, etc.), certificates, and completion progress.
 
-### Android Home Screen Widget & Schedule Alerts
-- Native responsive Jetpack Glance home screen widget with tappable class and upcoming-exam pages, live/next class information, and one-tap attendance marking.
+### Android Schedule Alerts
 - Configurable pre-class schedule notifications (5, 10, or 15 minutes before class) plus Exam Mode reminders. Notification toggle reflects actual OS runtime permission state.
 
 ### Built-In Local AI + Optional BYOK (Gemini / Groq)
@@ -58,15 +60,15 @@ When a native release is published, the static landing page at https://semester.
 - **Zero Telemetry & Zero Third-Party Backend**: No analytics scripts, no tracking pixels, no crash beacons, and no central server storing user data.
 - **Private Google Drive AppData Sync**: Uses OAuth 2.0 with PKCE (S256) and `drive.appdata` scope so Semester can ONLY access its own hidden application folder inside the user's personal Google Drive.
 - **Empty-Device Protection**: A newly installed or empty device will never overwrite an existing non-empty cloud workspace on first link; it pulls and merges existing data first.
-- **Automatic Local Safety Backups**: Before any restore, import, or workspace reset, Semester writes an atomic local JSON safety snapshot on disk.
+- **Recovery**: Desktop creates local safety snapshots before backup import and workspace wipe operations. Drive sync maintains rolling snapshots. Keep an independent export for important data.
 - **Hardware-Backed Secret Encryption**: On Windows, OAuth tokens and optional AI API keys are encrypted via Windows DPAPI (`CryptProtectData`, CurrentUser scope). Exported JSON backups and Drive sync payloads strip all secrets and credentials.
 - **Database Hygiene**: Local SQLite uses WAL mode, `PRAGMA foreign_keys = ON`, `PRAGMA secure_delete = ON`, and 100% parameterized queries.
 - **Desktop WebView Hardening**: Strict Content Security Policy (`script-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'`), `withGlobalTauri: false`, and zero `dangerouslySetInnerHTML` sinks.
 
 ## 5. Technical Stack
-- **Shared Core (`semester-core`)**: Rust, SQLite (`rusqlite`), UniFFI bindings, CRDT/hash delta sync, attendance math, IPU parser, QR payload codec.
+- **Shared Core (`semester-core`)**: Rust, SQLite (`rusqlite`), UniFFI bindings, snapshot merge, attendance math, IPU parser, QR payload codec.
 - **Windows Desktop (`src-tauri` + `frontend`)**: Tauri v2, Tokio, React 19, TypeScript, Vite, Tailwind CSS.
-- **Android (`semester-android`)**: Kotlin, Jetpack Compose, Google Code Scanner with CameraX + ZXing fallback, Jetpack Glance widgets, WorkManager, OkHttp, native Rust JNI libraries (`arm64-v8a` & `x86_64`).
+- **Android (`semester-android`)**: Kotlin, Jetpack Compose, Google Code Scanner with CameraX + ZXing fallback, WorkManager, OkHttp, native Rust JNI libraries (`arm64-v8a` & `x86_64`).
 - **Website (`docs/`)**: Static HTML, CSS, and vanilla JavaScript hosted via GitHub Pages at https://semester.kuberbassi.com/.
 
 ## 6. Frequently Asked Questions

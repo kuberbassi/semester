@@ -27,6 +27,8 @@ body { font-family: 'Inter', sans-serif; }
 .brand-tag { font-size: 10px; }
 .nav-links a { color: var(--text-secondary); font-size: 13px; }
 .icon-btn.mobile-menu-btn { display: none; }
+.icon-sprites { position: absolute; width: 0; height: 0; overflow: hidden; }
+.platform-mark { width: 18px; height: 18px; flex: none; fill: currentColor; }
 .btn { border-radius: 4px; }
 .btn-primary { background: #6259d9; border-color: #6259d9; color: #fff; box-shadow: none; }
 [data-theme="light"] .btn-primary { color: white; }
@@ -38,7 +40,7 @@ body { font-family: 'Inter', sans-serif; }
 .status-dot { background: var(--accent); box-shadow: none; }
 .hero-kicker, .preview-caption { color: var(--text-muted); font-size: 13px; font-weight: 500; }
 .hero-kicker { margin: 22px 0 26px; }
-.hero h1, .story-intro h2 { font-family: 'Outfit', sans-serif; font-size: clamp(52px, 5.5vw, 78px); font-weight: 700; line-height: 1.03; letter-spacing: -.055em; margin: 0; }
+.hero h1, .story-intro h2 { font-family: 'Outfit', sans-serif; font-size: clamp(48px, 5vw, 72px); font-weight: 700; line-height: 1.06; letter-spacing: -.045em; margin: 0; }
 .hero h1 em, .story-intro h2 em { color: var(--accent); font-family: Georgia, serif; font-weight: 400; }
 .hero-line { display: inline-block; }
 .hero-sub { margin: 32px 0 0; max-width: 470px; font-size: 18px; line-height: 1.65; color: var(--text-secondary); }
@@ -82,6 +84,17 @@ body { font-family: 'Inter', sans-serif; }
 .dl-card.recommended { border-color: var(--border); background: var(--bg-card); }
 .platform-icon, .bento-icon, .dl-card.recommended .platform-icon { background: transparent; border: 0; justify-content: flex-start; }
 .security-row { border-color: var(--border); }
+.architecture-layout, .privacy-layout { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(48px, 8vw, 120px); align-items: start; }
+.architecture-layout .section-header, .privacy-layout .section-header { margin-bottom: 0; }
+.architecture-layout .text-link { margin-top: 22px; }
+.principles > div { border-top: 1px solid var(--border); padding: 22px 0; }
+.principles i { float: left; color: var(--accent); font-size: 24px; margin: 3px 20px 30px 0; }
+.principles h3 { margin: 0 0 5px; font-size: 17px; }
+.principles p, .privacy-copy p, .install-card p { color: var(--text-secondary); margin: 0 0 14px; }
+.privacy-copy { padding-top: 28px; max-width: 430px; }
+.dl-card { min-height: 250px; }
+.dl-actions .btn { gap: 10px; }
+.install-card h3 { margin-top: 0; }
 .site-footer { border-color: var(--border); }
 a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 @media (max-width: 1000px) {
@@ -100,6 +113,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
   .hero-cta-row, .hero-meta-strip { justify-content: flex-start; }
   .preview-caption { margin-top: 0; }
   .hero-preview .app-body, .hero-preview .preview-dashboard-grid { grid-template-columns: minmax(0, 1fr); }
+  .architecture-layout, .privacy-layout { grid-template-columns: minmax(0, 1fr); gap: 35px; }
   .story, .section { padding-top: 70px; padding-bottom: 70px; }
   .story-intro { display: block; padding-bottom: 45px; }
   .story-intro h2 { margin-top: 20px; }

@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Semester | Native Academic Workspace for Windows &amp; Android</title>
-  <meta name="description" content="Download Semester for Windows (x64) and Android. Built by Kuber Bassi — offline-first Rust + SQLite attendance tracker, live timetable radar, IPU ExamWeb results vault, QR sync, and private Google Drive backups." />
+  <meta name="description" content="Semester is a local-first student planner for Windows and Android. Track attendance, manage your timetable and notes, and sync privately with Google Drive." />
   <meta name="keywords" content="Semester app, attendance tracker, IPU results, GGSIPU ExamWeb, college timetable app, offline attendance app, Windows desktop academic workspace, Android attendance APK, Kuber Bassi" />
   <meta name="author" content="Kuber Bassi" />
   <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
@@ -63,7 +63,6 @@
         "name": "Semester",
         "applicationCategory": "EducationalApplication",
         "operatingSystem": "Windows 10, Windows 11, Android 8.0+",
-        "softwareVersion": "1.0.0",
         "url": "https://semester.kuberbassi.com/",
         "downloadUrl": "https://github.com/kuberbassi/semester/releases/latest",
         "installUrl": "https://semester.kuberbassi.com/#downloads",
@@ -77,36 +76,6 @@
           "price": "0",
           "priceCurrency": "USD"
         }
-      },
-      {
-        "@type": "FAQPage",
-        "@id": "https://semester.kuberbassi.com/#faq",
-        "mainEntity": [
-          {
-            "@type": "Question",
-            "name": "Is Semester free and offline-first?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Yes. Semester is completely free, MIT open source, and stores all subjects, timetables, attendance logs, notes, and IPU results locally in SQLite with zero mandatory accounts."
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "How does Google Drive sync protect my privacy?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Semester uses OAuth 2.0 PKCE with the restricted drive.appdata scope, syncing snapshots only inside its own hidden application folder in your personal Google Drive without accessing any of your other files."
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "Why does Windows SmartScreen prompt on the installer?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Independent open-source releases are not code-signed with an EV certificate yet. Click More info and Run anyway, and verify the SHA-256 checksum against the official GitHub Release."
-            }
-          }
-        ]
       }
     ]
   }
@@ -122,6 +91,10 @@
   <link rel="stylesheet" href="./redesign.css" />
 </head>
 <body>
+  <svg class="icon-sprites" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="icon-windows" viewBox="0 0 24 24"><path fill="currentColor" d="M2 2h9v9H2zm11 0h9v9h-9zM2 13h9v9H2zm11 0h9v9h-9z"/></symbol>
+    <symbol id="icon-android" viewBox="0 0 24 24"><path fill="currentColor" d="m17.6 9.5 1.45-2.52a.5.5 0 0 0-.86-.5l-1.48 2.56a10.2 10.2 0 0 0-9.42 0L5.81 6.48a.5.5 0 1 0-.86.5L6.4 9.5A9.65 9.65 0 0 0 2 17.5h20a9.65 9.65 0 0 0-4.4-8ZM7.5 14.2a.85.85 0 1 1 0-1.7.85.85 0 0 1 0 1.7Zm9 0a.85.85 0 1 1 0-1.7.85.85 0 0 1 0 1.7Z"/></symbol>
+  </svg>
   <div class="ambient-backdrop" aria-hidden="true"></div>
 
   <!-- Top Navigation -->
@@ -138,7 +111,6 @@
         <a href="#architecture">Under the hood</a>
         <a href="#security">Security</a>
         <a href="#install">Install Guide</a>
-        <a href="#about">About</a>
       </nav>
 
       <div class="header-actions">
@@ -177,7 +149,6 @@
         <a href="#architecture">Under the hood</a>
         <a href="#security">Security</a>
         <a href="#install">Install Guide</a>
-        <a href="#about">About Creator</a>
       </div>
     </nav>
   </header>
@@ -188,20 +159,16 @@
       <div class="container">
         <div class="hero-layout">
         <div class="hero-head">
-          <p class="hero-kicker">A workspace for student life</p>
-          <h1><span class="hero-line">Your semester,</span><br /><span class="hero-line">in one place.</span></h1>
+          <p class="hero-kicker">Your academic workspace</p>
+          <h1><span class="hero-line">Stay on top</span><br /><span class="hero-line">of your semester.</span></h1>
 
           <p class="hero-sub">
-            Keep up with attendance, classes, notes, and results. Semester brings your academic life together on Windows and Android.
+            Track attendance, plan your week, and keep your academic work together. Available on Windows and Android, with or without an internet connection.
           </p>
 
           <div class="hero-cta-row">
             <a id="primary-download-btn" href="https://github.com/kuberbassi/semester/releases/latest" class="btn btn-primary btn-lg">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                <polyline points="7 10 12 15 17 10"></polyline>
-                <line x1="12" y1="15" x2="12" y2="3"></line>
-              </svg>
+              <svg class="platform-mark" aria-hidden="true"><use id="primary-platform-icon" href="#icon-windows"></use></svg>
               <span id="primary-download-label">Download for Windows (x64)</span>
             </a>
             <a href="#story" class="text-link">See what’s inside <i class="ph ph-arrow-down-right" aria-hidden="true"></i></a>
@@ -471,21 +438,15 @@
           <article class="dl-card recommended" id="card-windows">
             <div>
               <div class="dl-top">
-                <div class="platform-icon" aria-hidden="true"><i class="ph ph-windows-logo"></i>
+                <div class="platform-icon" aria-hidden="true"><svg class="platform-mark"><use href="#icon-windows"></use></svg>
                 </div>
               </div>
               <h3>Windows (x64)</h3>
-              <p>Native Tauri v2 + Rust desktop installer. Current-user setup requiring no administrator privileges.</p>
-              <ul class="spec-list tabular">
-                <li><span>Package</span><strong class="mono" id="win-filename">Latest Windows installer on GitHub</strong></li>
-                <li><span>Architecture</span><strong>Windows 10 / 11 (64-bit)</strong></li>
-                <li><span>Size</span><strong id="win-size">Shown on release page</strong></li>
-                <li><span>Storage</span><strong>Local SQLite + DPAPI</strong></li>
-              </ul>
+              <p>For Windows 10 and 11, 64-bit.</p>
             </div>
             <div class="dl-actions">
               <a id="win-download-btn" href="https://github.com/kuberbassi/semester/releases/latest" class="btn btn-primary">
-                Download Windows Installer
+                <svg class="platform-mark" aria-hidden="true"><use href="#icon-windows"></use></svg> <span id="win-download-label">View Windows releases</span>
               </a>
               <a id="win-assets-link" href="https://github.com/kuberbassi/semester/releases/latest" target="_blank" rel="noopener noreferrer" class="dl-sublink">
                   View all Windows assets on GitHub Releases
@@ -497,21 +458,15 @@
           <article class="dl-card" id="card-android">
             <div>
               <div class="dl-top">
-                <div class="platform-icon" aria-hidden="true"><i class="ph ph-device-mobile"></i>
+                <div class="platform-icon" aria-hidden="true"><svg class="platform-mark"><use href="#icon-android"></use></svg>
                 </div>
               </div>
               <h3>Android (APK)</h3>
-              <p>Native Kotlin application powered by the same compiled Rust core and Google Drive AppData sync schema.</p>
-              <ul class="spec-list tabular">
-                <li><span>Package</span><strong class="mono" id="android-filename">Latest Android APK on GitHub</strong></li>
-                <li><span>Architecture</span><strong>ARM64-v8a / x86_64</strong></li>
-                <li><span>Size</span><strong id="android-size">Shown on release page</strong></li>
-                <li><span>Minimum OS</span><strong>Android 8.0 (API 26)+</strong></li>
-              </ul>
+              <p>For Android 8.0 and newer.</p>
             </div>
             <div class="dl-actions">
               <a id="android-download-btn" href="https://github.com/kuberbassi/semester/releases/latest" class="btn btn-secondary">
-                Download Android APK
+                <svg class="platform-mark" aria-hidden="true"><use href="#icon-android"></use></svg> <span id="android-download-label">View Android releases</span>
               </a>
               <a href="#install" class="dl-sublink">View Android installation steps</a>
             </div>
@@ -525,13 +480,7 @@
                 </div>
               </div>
               <h3>Release Archive</h3>
-              <p>Browse every tagged version, inspect release notes, verify file hashes, or compile from source yourself.</p>
-              <ul class="spec-list tabular">
-                <li><span>Latest Tag</span><strong class="mono" id="release-tag">Latest</strong></li>
-                <li><span>Published</span><strong id="release-date">See GitHub Releases</strong></li>
-                <li><span>License</span><strong>MIT Open Source</strong></li>
-                <li><span>Build Stack</span><strong>Rust · Tauri v2 · React</strong></li>
-              </ul>
+              <p>Explore release notes, older versions, and source code on GitHub.</p>
             </div>
             <div class="dl-actions">
               <button type="button" id="open-notes-btn" class="btn btn-secondary">Read Release Notes</button>
@@ -544,182 +493,21 @@
       </div>
     </section>
 
-    <!-- Engineering & Architecture -->
-    <section class="section" id="architecture">
-      <div class="container">
-        <div class="section-header">
-          <span class="eyebrow">Architecture</span>
-          <h2>Built like a serious native tool</h2>
-          <p>No remote server round-trips for your daily workflow. Every attendance click, schedule lookup, and metric recalculation executes locally on your machine.</p>
-        </div>
-
-        <div class="bento-grid">
-          <div class="bento-card">
-            <div class="bento-icon" aria-hidden="true">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path></svg>
-            </div>
-            <h3>Local SQLite Engine (&lt;1 ms)</h3>
-            <p>Runs in WAL mode with multi-core Tokio worker threads. Marking attendance or editing subjects updates dashboard rings, safe-bunk counts, and calendars instantaneously.</p>
-          </div>
-
-          <div class="bento-card">
-            <div class="bento-icon" aria-hidden="true">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"></path></svg>
-            </div>
-            <h3>Private Drive AppData Sync</h3>
-            <p>Link your own Google account to sync SHA-256 delta snapshots into your hidden <span class="mono" style="font-size:12px;">appDataFolder</span>. Zero third-party database ever sees your academic records.</p>
-          </div>
-
-          <div class="bento-card">
-            <div class="bento-icon" aria-hidden="true">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 10v6M2 10l10-5 10 5-10 5z"></path><path d="M6 12v5c3 3 9 3 12 0v-5"></path></svg>
-            </div>
-            <h3>Direct IPU ExamWeb Sync</h3>
-            <p>Authenticates straight from your device to <span class="mono" style="font-size:12px;">examweb.ggsipu.ac.in</span> with manual CAPTCHA verification and client-side salted hashing, storing grades offline with PDF export.</p>
-          </div>
-
-          <div class="bento-card">
-            <div class="bento-icon" aria-hidden="true">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
-            </div>
-            <h3>BYOK AI Assistant</h3>
-            <p>Includes an instant offline SQLite query assistant out of the box. Bring your own free Gemini or Groq API key in Settings — encrypted locally and never shared with anyone.</p>
-          </div>
-
-          <div class="bento-card">
-            <div class="bento-icon" aria-hidden="true">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
-            </div>
-            <h3>Chronological Timetable Radar</h3>
-            <p>Groups consecutive lab blocks accurately, highlights active periods in real time, and lets you share or migrate schedules cleanly between devices.</p>
-          </div>
-
-          <div class="bento-card">
-            <div class="bento-icon" aria-hidden="true">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><path d="m9 12 2 2 4-4"></path></svg>
-            </div>
-            <h3>Atomic Backups &amp; Migration</h3>
-            <p>Every restore or reset writes an automatic local safety snapshot first. Export clean canonical JSON anytime with full lossless round-trip verification.</p>
-          </div>
-        </div>
+    <section class="section architecture-section" id="architecture">
+      <div class="container architecture-layout">
+        <div class="section-header"><span class="eyebrow">Built to work offline</span><h2>One core. Two native apps.</h2><p>Semester uses a shared Rust and SQLite core across Windows and Android. Your work is saved on your device, so you can keep going without a connection.</p><a class="text-link" href="https://github.com/kuberbassi/semester/blob/main/DOCUMENTATION.md">Explore the architecture <i class="ph ph-arrow-up-right" aria-hidden="true"></i></a></div>
+        <div class="principles"><div><i class="ph ph-database" aria-hidden="true"></i><h3>Local by default</h3><p>Attendance, schedules, and notes are stored on your device.</p></div><div><i class="ph ph-cloud" aria-hidden="true"></i><h3>Sync on your terms</h3><p>Connect Google Drive to sync through Semester’s private app folder.</p></div><div><i class="ph ph-code" aria-hidden="true"></i><h3>Open source</h3><p>Explore the code and how the apps work on GitHub.</p></div></div>
       </div>
     </section>
 
-    <!-- Security & Privacy Architecture -->
     <section class="section" id="security">
-      <div class="container">
-        <div class="section-header">
-          <span class="eyebrow">Security Specification</span>
-          <h2>Verifiable privacy by design</h2>
-          <p>Built for students who care where their credentials and data live. Every claim below maps directly to audited code in the repository.</p>
-        </div>
-
-        <div class="security-panel">
-          <div class="security-row">
-            <div class="security-key">Hardware Secret Encryption</div>
-            <p class="security-val">OAuth tokens and user-supplied Gemini / Groq API keys are encrypted at rest with Windows DPAPI (<code>CryptProtectData</code>, CurrentUser scope) with volatile memory zeroization before freeing plaintext buffers.</p>
-          </div>
-          <div class="security-row">
-            <div class="security-key">Backup &amp; Database Hygiene</div>
-            <p class="security-val">Local SQLite runs with <code>PRAGMA secure_delete = ON</code>, <code>PRAGMA foreign_keys = ON</code>, and 100% parameterized queries. Exported JSON backups and Drive snapshots never include API keys or OAuth tokens.</p>
-          </div>
-          <div class="security-row">
-            <div class="security-key">Strict WebView Sandbox</div>
-            <p class="security-val">Enforces strict Content Security Policy (<code>script-src 'self'</code>, <code>object-src 'none'</code>, <code>frame-ancestors 'none'</code>), <code>withGlobalTauri: false</code>, and zero <code>dangerouslySetInnerHTML</code> sinks across the React UI.</p>
-          </div>
-          <div class="security-row">
-            <div class="security-key">Network &amp; OAuth Guards</div>
-            <p class="security-val">Uses PKCE S256 loopback OAuth with constant-time <code>state</code> verification, strict RFC 3986 URL validation on external links, strict Drive file-ID validation, and same-origin redirect enforcement on IPU portal sync.</p>
-          </div>
-          <div class="security-row">
-            <div class="security-key">Zero Telemetry</div>
-            <p class="security-val">No analytics scripts, no behavioral tracking, no crash upload beacons, and no backend account required to use the desktop application.</p>
-          </div>
-        </div>
-      </div>
+      <div class="container privacy-layout"><div class="section-header"><span class="eyebrow">Your data</span><h2>Private by default.</h2><p>Your workspace stays local. Google Drive sync is optional and uses the app’s own hidden folder.</p></div><div class="privacy-copy"><p>No Semester account is required. Optional cloud AI providers receive data when you choose to use them.</p><a class="text-link" href="https://github.com/kuberbassi/semester/blob/main/DOCUMENTATION.md">Read about data and security <i class="ph ph-arrow-up-right" aria-hidden="true"></i></a></div></div>
     </section>
 
-    <!-- Installation & Checksum Verification -->
     <section class="section" id="install">
-      <div class="container">
-        <div class="section-header">
-          <span class="eyebrow">Installation Guide</span>
-          <h2>Install &amp; verify in under a minute</h2>
-          <p>Independent open-source installers are not code-signed with an EV certificate yet, so Windows SmartScreen may prompt on first run. Here is how to verify and install safely.</p>
-        </div>
-
-        <div class="install-grid">
-          <div class="install-card">
-            <h3>Windows (x64 NSIS Setup)</h3>
-            <ol class="steps-list">
-              <li>
-                <span class="step-num">1</span>
-                <span>Choose the Windows installer from the official GitHub Release above.</span>
-              </li>
-              <li>
-                <span class="step-num">2</span>
-                <span>If Windows SmartScreen displays <em>&ldquo;Windows protected your PC&rdquo;</em>, click <strong>More info</strong> and choose <strong>Run anyway</strong>.</span>
-              </li>
-              <li>
-                <span class="step-num">3</span>
-                <span>Complete the per-user setup (no administrator prompt needed). Optionally link your Google account in <strong>Settings &rarr; Data</strong> for automatic Drive AppData sync.</span>
-              </li>
-            </ol>
-
-            <div class="code-box">
-              <code id="hash-cmd">Get-FileHash "$env:USERPROFILE\Downloads\YOUR-INSTALLER.exe" -Algorithm SHA256</code>
-              <button type="button" class="copy-btn" id="copy-hash-btn">Copy</button>
-            </div>
-          </div>
-
-          <div class="install-card">
-            <h3>Android (Direct APK)</h3>
-            <ol class="steps-list">
-              <li>
-                <span class="step-num">1</span>
-                <span>Choose the latest Android APK from the official GitHub Release.</span>
-              </li>
-              <li>
-                <span class="step-num">2</span>
-                <span>Open the downloaded APK and grant your browser or file manager permission under <strong>Install unknown apps</strong> when prompted.</span>
-              </li>
-              <li>
-                <span class="step-num">3</span>
-                <span>Sign in with the same Google account you use on Desktop to pull your existing classes, timetable, and attendance history automatically.</span>
-              </li>
-            </ol>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- About the Creator -->
-    <section class="section" id="about">
-      <div class="container">
-        <div class="about-card">
-          <div class="about-main">
-            <span class="eyebrow">About the Creator</span>
-            <h2>Built by Kuber Bassi</h2>
-            <p>
-              I&apos;m a Computer Science student and independent developer building fast, local-first desktop and mobile tools with Rust, Kotlin, and TypeScript. I built Semester to replace slow, ad-heavy student trackers with a clean native workspace where your attendance, timetable, practicals, and IPU results stay strictly on your own devices.
-            </p>
-            <div class="about-links">
-              <a href="https://kuberbassi.com" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">kuberbassi.com</a>
-              <a href="https://github.com/kuberbassi" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">GitHub</a>
-              <a href="mailto:me@kuberbassi.com" class="btn btn-ghost btn-sm">me@kuberbassi.com</a>
-              <a href="./llms.txt" class="btn btn-ghost btn-sm mono">llms.txt</a>
-            </div>
-          </div>
-
-          <div class="about-meta">
-            <ul class="spec-list tabular">
-              <li><span>Creator</span><strong>Kuber Bassi</strong></li>
-              <li><span>Domain</span><strong class="mono">semester.kuberbassi.com</strong></li>
-              <li><span>Stack</span><strong>Rust · Tauri v2 · Kotlin</strong></li>
-              <li><span>License</span><strong>MIT Open Source</strong></li>
-            </ul>
-          </div>
-        </div>
+      <div class="container"><div class="section-header"><span class="eyebrow">Getting started</span><h2>Install Semester.</h2><p>Download the installer for your device from the official GitHub release.</p></div>
+        <div class="install-grid"><div class="install-card"><h3>Windows</h3><p>Open the installer and follow setup. Windows SmartScreen may display a warning for the unsigned installer.</p><p>Download only from the official release, and compare the file hash if a checksum is published.</p></div>
+        <div class="install-card"><h3>Android</h3><p>Open the APK and allow installation from your browser or file manager when prompted.</p><p>Optionally connect Google Drive to sync an existing workspace.</p></div></div>
       </div>
     </section>
   </main>

@@ -11,12 +11,12 @@
 - Creator GitHub: https://github.com/kuberbassi
 
 ## Core Capabilities
-- **Local-First Rust + SQLite Engine**: Sub-millisecond reads/writes in SQLite WAL mode across Windows (Tauri v2) and Android (Jetpack Compose + UniFFI). Zero mandatory account or backend server.
+- **Local-First Rust + SQLite Engine**: Local SQLite storage and shared Rust logic across Windows (Tauri v2) and Android (Jetpack Compose + UniFFI). No mandatory Semester account or backend server.
 - **Attendance & Bunk Guard**: Liquid attendance gauges, safe-skip and recovery math, medical leave adjustments, and slot-ordered Today's Classes with live period indicators.
 - **Timetable & Calendar**: Monday-Friday timetable builder, Monday-Sunday attendance calendar, linked subject substitutions, and two-way QR timetable sharing. Android uses Google Code Scanner when available, with offline CameraX and gallery fallbacks.
 - **IPU ExamWeb Results Vault**: Direct sync with `examweb.ggsipu.ac.in` using manual CAPTCHA verification, automatic profile linking, smart credit fallback (Theory = 3, Lab / Engineering Graphics = 1, NUES / HVPE = 2), CGPA/SGPA analytics, and printable PDF export.
 - **Academic Studio**: Notes & checklists with Exam Mode alerts, Practicals/Assignments & Hardcopy tracker, and Online Courses tracker.
-- **Private Google Drive Sync**: Two-way conflict-free sync into the user's hidden Google Drive `appDataFolder` with empty-device upload protection and automatic local safety backups.
+- **Private Google Drive Sync**: Optional per-device snapshots in the user's hidden Google Drive `appDataFolder`; timestamp-based merge rules, empty-device upload protection, and rolling backups. Concurrent edits can overwrite each other. See https://github.com/kuberbassi/semester/blob/main/DOCUMENTATION.md#conflict-behavior-and-limits.
 - **Local AI + Optional BYOK**: Built-in offline SQLite assistant plus optional user-provided Gemini or Groq API keys encrypted locally (Windows DPAPI / Android Keystore).
 
 ## Downloads
