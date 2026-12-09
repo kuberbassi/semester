@@ -14,7 +14,7 @@ function startSmoothScroll() {
 
 function startMotion() {
   if (reducedMotion.matches) return;
-  import('https://esm.sh/framer-motion@12.23.26?bundle').then(({ animate, inView, scroll }) => {
+  import('./vendor/framer-motion.js').then(({ animate, inView, scroll }) => {
     if (reducedMotion.matches) return;
     const ease = [0.22, 1, 0.36, 1];
     document.querySelectorAll('.hero-kicker, .hero-line, .hero-sub, .hero-cta-row, .hero-meta-strip').forEach((element, index) => {

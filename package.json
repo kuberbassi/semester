@@ -10,6 +10,7 @@
     "dev": "npm run dev --workspace frontend",
     "web": "npm run dev --workspace frontend",
     "build": "npm run build --workspace frontend",
+    "build:landing-motion": "node scripts/build-landing-motion.mjs",
     "lint": "npm run lint --workspace frontend",
     "lint:frontend": "npm run lint --workspace frontend",
     "test": "npm run test:unit",
@@ -27,6 +28,7 @@
     "android:mirror": "powershell -ExecutionPolicy Bypass -File scripts/android-dev.ps1 mirror"
   },
   "devDependencies": {
+    "esbuild": "^0.27.2",
     "tsx": "^4.21.0"
   }
 }

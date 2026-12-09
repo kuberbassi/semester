@@ -4,6 +4,8 @@ Release a matching Windows installer and Android APK by pushing a `vX.Y.Z` or `s
 
 The **Code quality** workflow runs on pushes and pull requests. It tests the shared Rust core, the Windows desktop backend, and the frontend; it does not produce release installers. The Pages workflow deploys `docs/` and does not need the native release secrets. GitHub-hosted runners cannot read ignored files from your local checkout, so native releases use the repository Actions secrets below.
 
+The landing page serves its Framer Motion bundle from `docs/vendor/` so it does not rely on an external module CDN. After updating the installed Framer Motion dependency, run `npm run build:landing-motion` from the repository root and commit the generated bundle. Lenis continues to load separately and falls back to native scrolling if unavailable.
+
 ## Required GitHub Actions secrets
 
 The release workflow deliberately stops if release signing or Google Drive OAuth credentials are missing. Android must use the same keystore that signed the installed production APK; Tauri updater artifacts must use the private key that matches the public key committed in `src-tauri/tauri.conf.json`. Both native builds also need the same `GOOGLE_DESKTOP_CLIENT_ID` and `GOOGLE_DESKTOP_CLIENT_SECRET` already used by local builds, or Drive sign-in would be absent from the release.
