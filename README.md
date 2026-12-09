@@ -93,4 +93,7 @@ GitHub Actions builds and publishes both native apps on `vX.Y.Z` or `semester-vX
 
 ## License
 
-Released under the [MIT License](LICENSE).
+Released under the [AGPL-3.0-only](LICENSE).
+
+
+Copyright © 2025 Kuber Bassi. Original project source code is licensed under the [GNU Affero General Public License v3.0 only](LICENSE). Third-party components and assets retain their own licenses and notices.

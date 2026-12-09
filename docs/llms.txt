@@ -29,4 +29,4 @@
 Semester is designed and engineered by **Kuber Bassi**, an independent software developer and B.Tech Computer Science student in India focused on fast, privacy-first local software, native Rust/Kotlin/TypeScript applications, and student productivity tools.
 - Portfolio: https://kuberbassi.com
 - Email: me@kuberbassi.com
-- License: MIT Open Source
+- License: AGPL-3.0-only open source

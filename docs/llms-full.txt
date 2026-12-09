@@ -4,7 +4,7 @@
 > Source Code: https://github.com/kuberbassi/semester
 > Latest Release: https://github.com/kuberbassi/semester/releases/latest
 > Creator: Kuber Bassi (https://kuberbassi.com | me@kuberbassi.com)
-> License: MIT Open Source
+> License: AGPL-3.0-only open source
 
 ## 1. Overview
 Semester is a native, offline-first academic workspace for **Windows (x64)** and **Android** built for university and college students (with first-class support for Guru Gobind Singh Indraprastha University / GGSIPU students). Unlike web-based attendance trackers that rely on remote databases, ads, or third-party servers, Semester stores every subject, timetable slot, attendance log, practical count, note, and exam result directly in a local SQLite database powered by a shared Rust core (`semester-core`).
@@ -72,7 +72,7 @@ When a native release is published, the static landing page at https://semester.
 - **Website (`docs/`)**: Static HTML, CSS, and vanilla JavaScript hosted via GitHub Pages at https://semester.kuberbassi.com/.
 
 ## 6. Frequently Asked Questions
-- **Is Semester free?** Yes, Semester is 100% free and open source under the MIT License.
+- **Is Semester free?** Yes, Semester is 100% free and open source under AGPL-3.0-only.
 - **Does Windows SmartScreen warn during installation?** Because independent open-source builds are not signed with an expensive EV code-signing certificate yet, Windows SmartScreen may show "Windows protected your PC" on first run. Click "More info" -> "Run anyway", and optionally verify the SHA-256 hash against the official GitHub Release.
 - **How do I install Semester on Android?** Download `Semester-android.apk` from https://semester.kuberbassi.com/ or GitHub Releases, tap the file, allow "Install unknown apps" for your browser or file manager, and install.
 - **Can Semester see my other Google Drive files?** No. It strictly uses the `drive.appdata` scope, which only permits access to Semester's own hidden app folder.
