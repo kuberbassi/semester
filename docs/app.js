@@ -8,7 +8,7 @@
   var yearEl = document.getElementById('footer-year');
   if (yearEl) {
     var year = new Date().getFullYear();
-    yearEl.textContent = year <= 2025 ? '2025' : '2025?' + String(year).slice(-2);
+    yearEl.textContent = year <= 2025 ? '2025' : '2025-' + String(year).slice(-2);
   }
 
   // ── Theme Toggle (Obsidian Dark / Porcelain Light) ─────────────────────────
