@@ -1,22 +1,22 @@
 /* A quieter, editorial layer over the functional download site. */
 :root, [data-theme="dark"] {
-  --bg: #111510; --bg-elevated: #191e18; --bg-card: #1b211a;
-  --bg-card-solid: #1b211a; --bg-subtle: rgba(237, 240, 222, .05);
-  --bg-hover: rgba(237, 240, 222, .09); --border: rgba(237, 240, 222, .13);
-  --border-strong: rgba(237, 240, 222, .24); --text: #f0f1e6;
-  --text-secondary: #b1b9aa; --text-muted: #879184; --accent: #c5ef83;
-  --accent-2: #a9d774; --accent-3: #c5ef83; --accent-soft: rgba(197,239,131,.12);
-  --accent-border: rgba(197,239,131,.3); --nav-bg: rgba(17,21,16,.9);
-  --code-bg: #121711;
+  --bg: #08090d; --bg-elevated: #12141c; --bg-card: #151720;
+  --bg-card-solid: #151720; --bg-subtle: rgba(240, 242, 255, .05);
+  --bg-hover: rgba(240, 242, 255, .09); --border: rgba(240, 242, 255, .12);
+  --border-strong: rgba(240, 242, 255, .22); --text: #f8fafc;
+  --text-secondary: #a7afc0; --text-muted: #818b9e; --accent: #a5a3ff;
+  --accent-2: #7775ed; --accent-3: #70c6dd; --accent-soft: rgba(99,102,241,.14);
+  --accent-border: rgba(165,163,255,.3); --nav-bg: rgba(8,9,13,.92);
+  --code-bg: #0c0e15;
 }
 [data-theme="light"] {
-  --bg: #f1f0e6; --bg-elevated: #faf9f1; --bg-card: #f9f8ef;
-  --bg-card-solid: #f9f8ef; --bg-subtle: rgba(35,48,31,.05);
-  --bg-hover: rgba(35,48,31,.09); --border: rgba(35,48,31,.16);
-  --border-strong: rgba(35,48,31,.25); --text: #192319;
-  --text-secondary: #586457; --text-muted: #758071; --accent: #436c25;
-  --accent-2: #436c25; --accent-3: #436c25; --accent-soft: rgba(67,108,37,.1);
-  --accent-border: rgba(67,108,37,.25); --nav-bg: rgba(241,240,230,.9); --code-bg: #e9eadf;
+  --bg: #f6f7fb; --bg-elevated: #fff; --bg-card: #fff;
+  --bg-card-solid: #fff; --bg-subtle: rgba(15,23,42,.04);
+  --bg-hover: rgba(15,23,42,.08); --border: rgba(15,23,42,.12);
+  --border-strong: rgba(15,23,42,.22); --text: #111827;
+  --text-secondary: #4d5870; --text-muted: #67738a; --accent: #514bd0;
+  --accent-2: #4338ca; --accent-3: #087e9d; --accent-soft: rgba(79,70,229,.09);
+  --accent-border: rgba(79,70,229,.25); --nav-bg: rgba(246,247,251,.92); --code-bg: #eef1f8;
 }
 html { scroll-behavior: auto; }
 body { font-family: 'Inter', sans-serif; }
@@ -26,17 +26,19 @@ body { font-family: 'Inter', sans-serif; }
 .brand { font-family: 'Inter', sans-serif; letter-spacing: -.05em; font-size: 21px; }
 .brand-tag { font-size: 10px; }
 .nav-links a { color: var(--text-secondary); font-size: 13px; }
+.icon-btn.mobile-menu-btn { display: none; }
 .btn { border-radius: 4px; }
-.btn-primary { background: var(--accent); border-color: var(--accent); color: #152011; box-shadow: none; }
+.btn-primary { background: #6259d9; border-color: #6259d9; color: #fff; box-shadow: none; }
 [data-theme="light"] .btn-primary { color: white; }
 .btn-primary:hover { background: var(--accent-2); box-shadow: none; }
-.hero { padding: 100px 0 100px; }
-.hero-head { max-width: none; text-align: left; }
+.hero { padding: 85px 0 100px; }
+.hero-layout { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); align-items: center; gap: clamp(38px, 5vw, 80px); }
+.hero-head { max-width: none; text-align: left; margin: 0; }
 .release-pill { border-radius: 3px; font-size: 11px; padding: 7px 11px; background: transparent; color: var(--text-secondary); }
 .status-dot { background: var(--accent); box-shadow: none; }
 .hero-kicker, .preview-caption { display: flex; justify-content: space-between; font: 10px 'JetBrains Mono', monospace; letter-spacing: .12em; color: var(--text-muted); }
-.hero-kicker { margin: 68px 0 22px; border-top: 1px solid var(--border); padding-top: 15px; }
-.hero h1, .story-intro h2 { font-family: 'Outfit', sans-serif; font-size: clamp(64px, 9.4vw, 132px); font-weight: 700; line-height: .94; letter-spacing: -.065em; margin: 0; }
+.hero-kicker { margin: 45px 0 22px; border-top: 1px solid var(--border); padding-top: 15px; }
+.hero h1, .story-intro h2 { font-family: 'Outfit', sans-serif; font-size: clamp(58px, 6vw, 88px); font-weight: 700; line-height: .98; letter-spacing: -.065em; margin: 0; }
 .hero h1 em, .story-intro h2 em { color: var(--accent); font-family: Georgia, serif; font-weight: 400; }
 .hero-line { display: inline-block; }
 .hero-sub { margin: 32px 0 0; max-width: 470px; font-size: 18px; line-height: 1.65; color: var(--text-secondary); }
@@ -44,8 +46,13 @@ body { font-family: 'Inter', sans-serif; }
 .text-link { font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 10px; }
 .text-link i { font-size: 18px; }
 .hero-meta-strip { justify-content: flex-start; margin-top: 27px; color: var(--text-muted); }
-.preview-caption { margin: 110px 0 14px; }
+.preview-caption { margin: 0 0 14px; }
 .app-showcase-wrap { margin-top: 0; }
+.hero-preview { min-width: 0; }
+.hero-preview .app-body { grid-template-columns: 140px minmax(0, 1fr); }
+.hero-preview .app-sidebar { padding: 12px 8px; }
+.hero-preview .app-pane { padding: 16px; }
+.hero-preview .preview-dashboard-grid { grid-template-columns: minmax(0, 1fr); }
 .app-window { border-radius: 8px; box-shadow: 0 40px 100px rgba(0,0,0,.22); }
 .app-titlebar { border-radius: 8px 8px 0 0; }
 .story { padding: 80px 0 120px; }
@@ -70,7 +77,13 @@ body { font-family: 'Inter', sans-serif; }
 .security-row { border-color: var(--border); }
 .site-footer { border-color: var(--border); }
 a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+@media (max-width: 1000px) {
+  .hero-layout { grid-template-columns: minmax(0, 1fr); gap: 65px; }
+  .hero-preview .app-body { grid-template-columns: 186px minmax(0, 1fr); }
+  .hero-preview .preview-dashboard-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 760px) {
+  .icon-btn.mobile-menu-btn { display: inline-flex; }
   .container { padding-left: 22px; padding-right: 22px; }
   .hero { padding: 70px 0 70px; }
   .hero-head { text-align: left; }
@@ -78,7 +91,8 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
   .hero h1 { font-size: clamp(54px, 13vw, 90px); }
   .hero-sub { font-size: 16px; }
   .hero-cta-row, .hero-meta-strip { justify-content: flex-start; }
-  .preview-caption { margin-top: 75px; }
+  .preview-caption { margin-top: 0; }
+  .hero-preview .app-body, .hero-preview .preview-dashboard-grid { grid-template-columns: minmax(0, 1fr); }
   .story, .section { padding-top: 70px; padding-bottom: 70px; }
   .story-intro { display: block; padding-bottom: 45px; }
   .story-intro h2 { margin-top: 20px; }

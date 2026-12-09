@@ -7,7 +7,8 @@
   // ── Footer Year ────────────────────────────────────────────────────────────
   var yearEl = document.getElementById('footer-year');
   if (yearEl) {
-    yearEl.textContent = String(Math.max(2026, new Date().getFullYear()));
+    var year = new Date().getFullYear();
+    yearEl.textContent = year <= 2025 ? '2025' : '2025?' + String(year).slice(-2);
   }
 
   // ── Theme Toggle (Obsidian Dark / Porcelain Light) ─────────────────────────
