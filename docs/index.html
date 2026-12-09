@@ -106,8 +106,8 @@
       </a>
 
       <nav class="nav-links" aria-label="Primary navigation">
-        <a href="#downloads">Downloads</a>
         <a href="#story">Features</a>
+        <a href="#downloads">Downloads</a>
         <a href="#architecture">Under the hood</a>
         <a href="#security">Security</a>
         <a href="#install">Install Guide</a>
@@ -124,13 +124,12 @@
           </svg>
         </button>
 
-        <a href="https://github.com/kuberbassi/semester" target="_blank" rel="noopener noreferrer" class="icon-btn" aria-label="GitHub repository" title="Source on GitHub">
+        <a href="https://github.com/kuberbassi/semester" target="_blank" rel="noopener noreferrer" class="github-button" aria-label="View Semester on GitHub">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z"></path>
           </svg>
+          <span>GitHub</span><i class="ph ph-arrow-up-right" aria-hidden="true"></i>
         </a>
-
-        <a href="#downloads" class="btn btn-primary btn-sm header-dl-btn">Download</a>
 
         <button type="button" class="icon-btn mobile-menu-btn" id="mobile-menu-btn" aria-label="Open navigation menu" aria-expanded="false" aria-controls="mobile-nav">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
@@ -144,8 +143,8 @@
 
     <nav class="mobile-nav" id="mobile-nav" aria-label="Mobile navigation">
       <div class="container mobile-nav-inner">
-        <a href="#downloads">Downloads</a>
         <a href="#story">Features</a>
+        <a href="#downloads">Downloads</a>
         <a href="#architecture">Under the hood</a>
         <a href="#security">Security</a>
         <a href="#install">Install Guide</a>
@@ -189,7 +188,7 @@
                 <i></i><i></i><i></i>
               </div>
               <div class="window-title">
-                <span>Semester | Native Desktop</span>
+                <span>Semester</span>
               </div>
               <div class="window-title window-sem mono" style="font-size:10.5px;">Sem 3</div>
             </div>
@@ -217,10 +216,9 @@
 
                 <div class="sidebar-sync-card">
                   <div class="sidebar-sync-row">
-                    <span>Drive AppData</span>
-                    <span style="color:var(--emerald);">Synced</span>
+                    <span>Your workspace</span>
                   </div>
-                  <div class="sidebar-sync-sub">Delta hash · Private folder</div>
+                  <div class="sidebar-sync-sub">Stored on this device</div>
                 </div>
               </aside>
 
@@ -228,8 +226,8 @@
                 <!-- Preview Tab 1: Interactive Dashboard -->
                 <div class="preview-view active" id="preview-dashboard">
                   <div class="pane-top">
-                    <h3 class="pane-heading">Attendance Overview</h3>
-                    <span class="pane-hint">Interactive preview — click + or &minus; to simulate live SQLite updates</span>
+                    <h3 class="pane-heading">Your dashboard</h3>
+                    <span class="pane-hint">Try marking a class below</span>
                   </div>
 
                   <div class="preview-dashboard-grid">
@@ -530,14 +528,11 @@
     <div class="container footer-inner">
       <div style="display:flex;align-items:center;gap:10px;">
         <img src="./brand-logo.svg" alt="" width="20" height="20" style="border-radius:6px;" />
-        <span>&copy; <span id="footer-year">2025-26</span> <a href="https://kuberbassi.com" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:none">Kuber Bassi</a></span>
+        <span>&copy; <span id="footer-year">2025-26</span> Kuber Bassi</span>
       </div>
       <div class="footer-links">
-        <a href="https://github.com/kuberbassi/semester" target="_blank" rel="noopener noreferrer">GitHub</a>
-        <a href="https://github.com/kuberbassi/semester/releases" target="_blank" rel="noopener noreferrer">Releases</a>
-        <a href="./llms.txt">llms.txt</a>
-        <a href="https://kuberbassi.com" target="_blank" rel="noopener noreferrer">kuberbassi.com</a>
-        <a href="mailto:me@kuberbassi.com">me@kuberbassi.com</a>
+        <a href="https://github.com/kuberbassi/semester" target="_blank" rel="noopener noreferrer" aria-label="Semester on GitHub" title="GitHub"><i class="ph ph-github-logo" aria-hidden="true"></i></a>
+        <a href="mailto:me@kuberbassi.com" aria-label="Email me@kuberbassi.com" title="Email"><i class="ph ph-envelope-simple" aria-hidden="true"></i></a>
       </div>
     </div>
   </footer>
