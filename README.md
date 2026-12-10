@@ -49,6 +49,14 @@ Get the latest installers directly from [semester.kuberbassi.com](https://semest
 
 The Windows app uses React and a Tauri host; the Android app uses Jetpack Compose and calls the shared Rust core through UniFFI. Local SQLite holds each device's workspace. Google Drive sync is optional: when it runs, devices merge peer snapshots and publish their own state. The core contains attendance calculations, result parsing, QR sharing and merge rules, with platform-specific services around them.
 
+```mermaid
+flowchart LR
+    W["Windows: React and Tauri"] --> CORE["Shared Rust core"]
+    A["Android: Compose and UniFFI"] --> CORE
+    CORE --> DB["Local SQLite workspace"]
+    DB -. optional snapshots .-> DRIVE["Google Drive app data"]
+```
+
 The [architecture documentation](DOCUMENTATION.md#5-architecture-and-synchronization) includes diagrams, the offline and sync lifecycle, conflict and recovery limits, academic calculations and ExamWeb integration.
 
 ## Repository Structure
