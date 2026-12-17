@@ -283,13 +283,19 @@ private fun DesktopLiquidAccordionCard(
     val isCritical = subject.eligibleTotal > 0 && !subject.isSafe
     // Silky zero-overshoot curtain reveal: fixed-width inner content eliminates text reflow stutter at 120Hz
     val targetWidth = if (isActive) 292.dp else 58.dp
-    val animatedWidth by animateDpAsState(
+    // State is read ONLY in the layout / draw phases (no per-frame recomposition of the whole card),
+    // so shortened system animator scales (0.5x) stay perfectly smooth.
+    val widthState = animateDpAsState(
         targetValue = targetWidth,
         animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
         label = "accordionWidth",
     )
-    val isResizing = kotlin.math.abs(animatedWidth.value - targetWidth.value) > 0.5f
-    val contentAlpha by animateFloatAsState(
+    val isResizing by remember(targetWidth) {
+        androidx.compose.runtime.derivedStateOf {
+            kotlin.math.abs(widthState.value.value - targetWidth.value) > 0.5f
+        }
+    }
+    val contentAlphaState = animateFloatAsState(
         targetValue = if (isActive) 1f else 0f,
         animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
         label = "accordionContentAlpha",
@@ -303,8 +309,12 @@ private fun DesktopLiquidAccordionCard(
 
     Box(
         modifier = Modifier
-            .width(animatedWidth)
-            .height(294.dp)
+            .layout { measurable, _ ->
+                val w = widthState.value.roundToPx()
+                val h = 294.dp.roundToPx()
+                val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(w, h))
+                layout(w, h) { placeable.place(0, 0) }
+            }
             .liquidGlass(
                 shape = shape,
                 accentTint = if (isActive) stopA else null,
@@ -327,7 +337,6 @@ private fun DesktopLiquidAccordionCard(
             )
         } else {
             // Static cached rising gradient fill for vertical capsules — ZERO per-frame allocations!
-            val fillFrac = fillFracState.value
             val staticBrush = remember(stopA, stopB) {
                 Brush.verticalGradient(
                     colors = listOf(
@@ -338,7 +347,7 @@ private fun DesktopLiquidAccordionCard(
                 )
             }
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val waterY = size.height * (1f - fillFrac)
+                val waterY = size.height * (1f - fillFracState.value)
                 drawRect(
                     brush = staticBrush,
                     topLeft = androidx.compose.ui.geometry.Offset(0f, waterY),
@@ -352,7 +361,7 @@ private fun DesktopLiquidAccordionCard(
                 modifier = Modifier
                     .requiredWidth(292.dp)
                     .fillMaxHeight()
-                    .graphicsLayer { alpha = contentAlpha }
+                    .graphicsLayer { alpha = contentAlphaState.value }
                     .padding(16.dp),
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {

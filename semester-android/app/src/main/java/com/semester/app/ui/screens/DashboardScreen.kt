@@ -166,10 +166,26 @@ fun DashboardScreen(
     )
     val targetDelta = summary.overallPercentage - summary.targetThreshold.toDouble()
     val totalNeeded = remember(subjects) { subjects.sumOf { it.classesNeeded } }
-    val labTotal = remember(subjects) { subjects.sumOf { it.practicalTotal + it.assignmentTotal } }
-    val labDone = remember(subjects) { subjects.sumOf { it.practicalCompleted + it.assignmentCompleted } }
+    // Same category-gated counting as the Practicals page so both always agree.
+    val labTotal = remember(subjects) {
+        subjects.sumOf { s ->
+            (if (s.categories.any { it.equals("Practical", true) }) s.practicalTotal else 0) +
+                (if (s.categories.any { it.equals("Assignment", true) }) s.assignmentTotal else 0)
+        }
+    }
+    val labDone = remember(subjects) {
+        subjects.sumOf { s ->
+            (if (s.categories.any { it.equals("Practical", true) }) s.practicalCompleted else 0) +
+                (if (s.categories.any { it.equals("Assignment", true) }) s.assignmentCompleted else 0)
+        }
+    }
     val labPct = if (labTotal > 0) ((labDone * 100.0) / labTotal).roundToInt() else 0
-    val filesSubmitted = remember(subjects) { subjects.count { it.practicalHardcopy } + subjects.count { it.assignmentHardcopy } }
+    val filesSubmitted = remember(subjects) {
+        subjects.sumOf { s ->
+            (if (s.categories.any { it.equals("Practical", true) } && s.practicalHardcopy) 1 else 0) +
+                (if (s.categories.any { it.equals("Assignment", true) } && s.assignmentHardcopy) 1 else 0)
+        }
+    }
 
     Box(
         modifier = Modifier

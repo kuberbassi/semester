@@ -405,8 +405,8 @@ export const SubjectAccordionGallery: React.FC<SubjectAccordionGalleryProps> = (
                 ref={railRef}
                 className={
                     scrollRailMode
-                        ? 'flex flex-col md:flex-row gap-3 w-full min-h-[340px] md:overflow-x-auto md:snap-x md:snap-proximity custom-scrollbar md:pb-2.5 md:pr-2'
-                        : 'flex flex-col md:flex-row gap-3.5 w-full min-h-[340px]'
+                        ? 'flex flex-col md:flex-row gap-3 w-full min-h-[340px] md:overflow-x-auto md:snap-x md:snap-proximity custom-scrollbar md:pt-1 md:pb-8 md:-mb-5 md:pr-2'
+                        : 'flex flex-col md:flex-row gap-3.5 w-full min-h-[340px] md:pb-8 md:-mb-5'
                 }
             >
                 {subjects.map((subject) => {
