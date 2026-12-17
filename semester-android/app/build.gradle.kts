@@ -60,6 +60,10 @@ val hasReleaseSigning = releaseKeystoreFile != null &&
     releaseKeyAlias.isNotEmpty() &&
     releaseKeyPassword.isNotEmpty()
 
+if (providers.gradleProperty("requireReleaseSigning").orNull == "true" && !hasReleaseSigning) {
+    error("Release signing credentials are missing or the keystore cannot be found")
+}
+
 val appVersionName = providers.gradleProperty("appVersion").orElse("1.0.0").get()
 val appVersionCode = providers.gradleProperty("versionCode").orElse("2").get().toInt()
 

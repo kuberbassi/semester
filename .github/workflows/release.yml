@@ -106,12 +106,28 @@ jobs:
           gradle-version: "9.3.1"
 
       - name: Build release APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           cd semester-android
           gradle assembleRelease --no-daemon \
+            -PrequireReleaseSigning=true \
             "-PappVersion=$SEMESTER_RELEASE_VERSION" \
             "-PversionCode=$SEMESTER_RELEASE_VERSION_CODE"
           cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/Semester-android.apk
+        shell: bash
+
+      - name: Verify Android release signing certificate
+        run: |
+          apk=semester-android/app/build/outputs/apk/release/Semester-android.apk
+          expected=d5d4f645646ce6505c01705c94b56d5468958c3fe9bc641a5fd1f4acc0800bc6
+          signer="$($ANDROID_HOME/build-tools/36.0.0/apksigner verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+          if [[ "$signer" != "$expected" ]]; then
+            echo "Android APK is not signed with the expected release certificate." >&2
+            exit 1
+          fi
         shell: bash
 
       - name: Generate Android update manifest
@@ -231,7 +247,7 @@ jobs:
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('v{0}', inputs.release_version) }}
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('semester-v{0}', inputs.release_version) }}
           target_commitish: ${{ github.sha }}
           generate_release_notes: true
           # Keep the updater feed at the exact path configured in tauri.conf.json.
