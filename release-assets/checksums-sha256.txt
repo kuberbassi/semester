@@ -1,2 +1,3 @@
-3c07aae46ab518a2a9494d9755f4c9bd67d9f585bad38677897625b3edb5e818  Semester-3.2.1-android-universal.apk
 13c109934fecd176e117a7432644f2fed6e55231fc2d12a29f5aa9bf04b4079a  Semester-3.2.1-windows-x64-setup.exe
+017ac44bebf2ee798dc29c78f013909cc6876dc29ce7647a10433ffe979fab3e  Semester-3.2.2-android-universal.apk
+2583a2a65201133067e8a51478efcc921796ce00362ac841e6a8ac099847a83a  Semester-3.2.2-windows-x64-setup.exe
