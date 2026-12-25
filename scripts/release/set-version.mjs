@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 const args = process.argv.slice(2);
 const rootFlag = args.indexOf('--root');
 const root = resolve(rootFlag >= 0 ? args[rootFlag + 1] : fileURLToPath(new URL('../..', import.meta.url)));
-const version = args.find((a, i) => !a.startsWith('--') && i !== rootFlag + 1);
+const version = args.find((a, i) => !a.startsWith('--') && (rootFlag < 0 || i !== rootFlag + 1));
 
 const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version ?? '');
 if (!match) {
