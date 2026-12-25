@@ -1,5 +1,7 @@
 package com.semester.app.ui.components
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,6 +19,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -137,6 +140,22 @@ fun AndroidUpdateCard() {
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
             ) {
                 Text(if (checking) "Checking…" else "Check now", color = MaterialTheme.colorScheme.onSurface)
+            }
+
+            OutlinedButton(
+                onClick = {
+                    runCatching {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/kuberbassi/semester"))
+                        )
+                    }.onFailure {
+                        checkFailed = true
+                        message = "Couldn’t open GitHub repository."
+                    }
+                },
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                Text("GitHub", color = MaterialTheme.colorScheme.onSurface)
             }
 
             if (release != null && downloadedApk == null) {

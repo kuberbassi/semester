@@ -109,13 +109,22 @@ const DesktopUpdateCard: React.FC<Props> = ({ showToast }) => {
                         <p className="text-[10px] text-on-surface-variant">Installed version v{appVersion}</p>
                     </div>
                 </div>
-                <button
-                    type="button"
-                    onClick={() => void handleOpenGitHub(updateInfo?.releaseUrl || REPO_URL)}
-                    className="no-fluid h-8 px-3 rounded-full border border-on-surface/[0.10] bg-on-surface/[0.04] hover:border-primary/35 hover:text-primary inline-flex items-center gap-1.5 text-[11px] font-bold text-on-surface-variant cursor-pointer transition-all"
-                >
-                    <ExternalLink size={12} /> Releases
-                </button>
+                <div className="flex items-center gap-2">
+                    <button
+                        type="button"
+                        onClick={() => void handleOpenGitHub(REPO_URL)}
+                        className="no-fluid h-8 px-3 rounded-full border border-on-surface/[0.10] bg-on-surface/[0.04] hover:border-primary/35 hover:text-primary inline-flex items-center gap-1.5 text-[11px] font-bold text-on-surface-variant cursor-pointer transition-all"
+                    >
+                        <ExternalLink size={12} /> GitHub
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => void handleOpenGitHub(updateInfo?.releaseUrl || REPO_URL)}
+                        className="no-fluid h-8 px-3 rounded-full border border-on-surface/[0.10] bg-on-surface/[0.04] hover:border-primary/35 hover:text-primary inline-flex items-center gap-1.5 text-[11px] font-bold text-on-surface-variant cursor-pointer transition-all"
+                    >
+                        <ExternalLink size={12} /> Releases
+                    </button>
+                </div>
             </header>
 
             <div className="p-6 space-y-5">
