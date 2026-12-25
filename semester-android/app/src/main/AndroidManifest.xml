@@ -58,6 +58,10 @@
                 android:resource="@xml/update_file_paths" />
         </provider>
 
+        <receiver
+            android:name=".updates.UpdateInstallReceiver"
+            android:exported="false" />
+
         <!-- Clean Schedule-Only Period Notification Receiver (re-arms on reboot/time change) -->
         <receiver
             android:name=".notifications.ScheduleAlertReceiver"

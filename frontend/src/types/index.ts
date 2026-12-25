@@ -251,6 +251,8 @@ export interface Preferences {
     attendance_threshold?: number;
     warning_threshold?: number;
     notifications_enabled?: boolean;
+    auto_update?: boolean;
+    launch_at_startup?: boolean;
 }
 
 export interface ReportsData {

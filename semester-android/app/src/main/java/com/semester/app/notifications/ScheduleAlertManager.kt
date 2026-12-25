@@ -453,8 +453,18 @@ class ScheduleAlertReceiver : BroadcastReceiver() {
                 val id = intent.getIntExtra(ScheduleAlertManager.KEY_NOTIF_ID, 95_000)
                 ScheduleAlertManager.postExamNotification(context, id, title, body)
             }
+            Intent.ACTION_BOOT_COMPLETED -> {
+                com.semester.app.updates.UpdateScheduler.ensurePeriodicCheck(context.applicationContext)
+                val pending = goAsync()
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        ScheduleAlertManager.rescheduleToday(context.applicationContext)
+                    } finally {
+                        pending.finish()
+                    }
+                }
+            }
             ScheduleAlertManager.ACTION_DAILY,
-            Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_TIME_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED,
             -> {

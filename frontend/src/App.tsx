@@ -216,24 +216,6 @@ const AppContent: React.FC = () => {
   useHaptics();
 
   useEffect(() => {
-    if (!isTauriDesktop()) return;
-    const timer = window.setTimeout(() => {
-      void import('./services/desktopUpdater').then(async ({ checkDesktopUpdate, isDesktopUpdateCheckDue }) => {
-        if (!isDesktopUpdateCheckDue()) return;
-        const update = await checkDesktopUpdate();
-        if (update) {
-          window.dispatchEvent(new CustomEvent('global-toast', {
-            detail: { type: 'info', message: `Semester ${update.version} is available in Settings → Data.` },
-          }));
-        }
-      }).catch(() => {
-        // Startup checks are silent if offline; Settings offers a visible manual retry.
-      });
-    }, 2500);
-    return () => window.clearTimeout(timer);
-  }, []);
-
-  useEffect(() => {
     // A cached identity is set provisionally while /auth/me is in flight.
     // Start downloading the signed-in shell and most likely destination now,
     // so session verification, code loading and the server cold start overlap.

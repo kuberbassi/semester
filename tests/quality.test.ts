@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -10,54 +10,48 @@ import { AttendanceCalculator, GradeCalculator } from '../frontend/src/lib/calcu
 import { formatLocalDate } from '../frontend/src/lib/date.ts';
 import { findSubjectForSlot, parseTimeToMinutes, sortTimetableSlots } from '../frontend/src/lib/timetable.ts';
 
-test('release version script accepts both supported tag prefixes', () => {
-    const scriptPath = fileURLToPath(new URL('../scripts/prepare-release-version.mjs', import.meta.url));
-
-    for (const [tag, version] of [['v1.2.3', '1.2.3'], ['semester-v1.2.3', '1.2.3']]) {
-        const output = execFileSync(process.execPath, [scriptPath], {
-            encoding: 'utf8',
-            env: {
-                ...process.env,
-                GITHUB_REF_TYPE: 'tag',
-                GITHUB_REF_NAME: tag,
-                GITHUB_RUN_NUMBER: '1',
-                GITHUB_ENV: '',
-            },
-        });
-        assert.equal(output.trim(), `Prepared release v${version} (Android versionCode 3).`);
-    }
+test('next-version script validates bump arguments and prints 3-part semver', () => {
+    const scriptPath = fileURLToPath(new URL('../scripts/release/next-version.mjs', import.meta.url));
+    const version = execFileSync(process.execPath, [scriptPath, 'patch'], { encoding: 'utf8' }).trim();
+    assert.match(version, /^\d+\.\d+\.\d+$/);
+    assert.throws(() => execFileSync(process.execPath, [scriptPath, 'invalid'], { stdio: 'pipe' }));
 });
 
-test('Tauri updater manifest uses the actual release tag', () => {
-    const scriptPath = fileURLToPath(new URL('../scripts/create-tauri-update-manifest.mjs', import.meta.url));
-    const releaseAssets = mkdtempSync(join(tmpdir(), 'semester-release-assets-'));
-    const installerName = 'Semester_1.2.3_x64-setup.exe';
+test('set-version script stamps all project version files consistently', () => {
+    const scriptPath = fileURLToPath(new URL('../scripts/release/set-version.mjs', import.meta.url));
+    const repoRoot = fileURLToPath(new URL('..', import.meta.url));
+    const sandbox = mkdtempSync(join(tmpdir(), 'semester-version-stamp-'));
 
     try {
-        writeFileSync(join(releaseAssets, installerName), 'installer');
-        writeFileSync(join(releaseAssets, `${installerName}.sig`), 'test-signature');
-
-        for (const [refType, refName, expectedTag] of [
-            ['tag', 'semester-v1.2.3', 'semester-v1.2.3'],
-            ['branch', 'main', 'v1.2.3'],
+        for (const rel of [
+            'package.json',
+            'package-lock.json',
+            'frontend/package.json',
+            'src-tauri/tauri.conf.json',
+            'src-tauri/Cargo.toml',
+            'semester-core/Cargo.toml',
+            'semester-android/app/build.gradle.kts',
         ]) {
-            execFileSync(process.execPath, [scriptPath, releaseAssets], {
-                encoding: 'utf8',
-                env: {
-                    ...process.env,
-                    SEMESTER_RELEASE_VERSION: '1.2.3',
-                    GITHUB_REF_TYPE: refType,
-                    GITHUB_REF_NAME: refName,
-                },
-            });
-            const manifest = JSON.parse(readFileSync(join(releaseAssets, 'latest.json'), 'utf8'));
-            assert.equal(
-                manifest.platforms['windows-x86_64'].url,
-                `https://github.com/kuberbassi/semester/releases/download/${expectedTag}/${installerName}`,
-            );
+            const dest = join(sandbox, rel);
+            mkdirSync(join(dest, '..'), { recursive: true });
+            cpSync(join(repoRoot, rel), dest);
         }
+
+        const out = execFileSync(process.execPath, [scriptPath, '3.2.1', '--root', sandbox], {
+            encoding: 'utf8',
+            env: { ...process.env, GITHUB_ENV: '' },
+        });
+        assert.match(out, /versionCode=3002001/);
+        assert.equal(JSON.parse(readFileSync(join(sandbox, 'package.json'), 'utf8')).version, '3.2.1');
+        assert.equal(JSON.parse(readFileSync(join(sandbox, 'frontend/package.json'), 'utf8')).version, '3.2.1');
+        assert.equal(JSON.parse(readFileSync(join(sandbox, 'src-tauri/tauri.conf.json'), 'utf8')).version, '3.2.1');
+        assert.match(readFileSync(join(sandbox, 'src-tauri/Cargo.toml'), 'utf8'), /version = "3\.2\.1"/);
+        assert.match(readFileSync(join(sandbox, 'semester-core/Cargo.toml'), 'utf8'), /version = "3\.2\.1"/);
+        const gradle = readFileSync(join(sandbox, 'semester-android/app/build.gradle.kts'), 'utf8');
+        assert.match(gradle, /gradleProperty\("appVersion"\)\.orElse\("3\.2\.1"\)/);
+        assert.match(gradle, /gradleProperty\("versionCode"\)\.orElse\("3002001"\)/);
     } finally {
-        rmSync(releaseAssets, { recursive: true, force: true });
+        rmSync(sandbox, { recursive: true, force: true });
     }
 });
 

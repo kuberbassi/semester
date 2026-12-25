@@ -209,12 +209,20 @@
       return response.json();
     }).then(function (release) {
       var assets = Array.isArray(release.assets) ? release.assets : [];
-      var windowsAsset = assets.find(function (asset) {
-        return /[_-]x64-setup\.exe$/i.test(asset.name || '') && trustedReleaseAssetUrl(asset);
-      });
-      var androidAsset = assets.find(function (asset) {
-        return asset.name === 'Semester-android.apk' && trustedReleaseAssetUrl(asset);
-      });
+      var windowsAsset =
+        assets.find(function (asset) {
+          return /-windows-x64-setup\.exe$/i.test(asset.name || '') && trustedReleaseAssetUrl(asset);
+        }) ||
+        assets.find(function (asset) {
+          return /[_-]x64-setup\.exe$/i.test(asset.name || '') && trustedReleaseAssetUrl(asset);
+        });
+      var androidAsset =
+        assets.find(function (asset) {
+          return /-android-universal\.apk$/i.test(asset.name || '') && trustedReleaseAssetUrl(asset);
+        }) ||
+        assets.find(function (asset) {
+          return /^Semester-android\.apk$/i.test(asset.name || '') && trustedReleaseAssetUrl(asset);
+        });
       var releaseUrl = typeof release.html_url === 'string' && release.html_url.indexOf('https://github.com/' + REPO + '/releases/') === 0
         ? release.html_url
         : RELEASES_FALLBACK;

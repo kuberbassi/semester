@@ -61,7 +61,17 @@ val hasReleaseSigning = releaseKeystoreFile != null &&
     releaseKeyPassword.isNotEmpty()
 
 if (providers.gradleProperty("requireReleaseSigning").orNull == "true" && !hasReleaseSigning) {
-    error("Release signing credentials are missing or the keystore cannot be found")
+    error("Release signing credentials are missing or the keystore cannot be found. Set ANDROID_KEYSTORE_BASE64/ANDROID_KEYSTORE_PATH, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD.")
+}
+
+gradle.taskGraph.whenReady {
+    val buildingRelease = allTasks.any { it.project == project && it.name.contains("Release") }
+    if (buildingRelease && !hasReleaseSigning) {
+        error(
+            "Release APK signing credentials are missing. Provide ANDROID_KEYSTORE_PATH (or ANDROID_KEYSTORE_BASE64 decoded in CI), " +
+                "ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD (or semester-android/keystore.properties).",
+        )
+    }
 }
 
 val appVersionName = providers.gradleProperty("appVersion").orElse("1.0.0").get()
@@ -107,11 +117,8 @@ android {
             applicationIdSuffix = ".debug"
         }
         release {
-            // Uses dedicated production release keystore when present; falls back to debug for external source builds
-            signingConfig = if (hasReleaseSigning) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
             }
             isDebuggable = false
             isMinifyEnabled = false

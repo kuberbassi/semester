@@ -7,6 +7,8 @@ import com.semester.app.core.WorkspaceRepository
 import com.semester.app.notifications.ScheduleAlertManager
 import com.semester.app.sync.GoogleDriveSyncEngine
 import com.semester.app.sync.SyncScheduler
+import com.semester.app.updates.AndroidUpdateManager
+import com.semester.app.updates.UpdateScheduler
 import java.io.File
 import java.io.PrintWriter
 import java.io.StringWriter
@@ -26,6 +28,11 @@ class SemesterApplication : Application() {
 
         // Lightweight 30-min battery-aware background sync protection
         SyncScheduler.ensurePeriodicSync(this)
+
+        // Clean up any leftover APK from a prior update, schedule 6h checks, and check on start.
+        AndroidUpdateManager(this).cleanupStaleUpdates()
+        UpdateScheduler.ensurePeriodicCheck(this)
+        UpdateScheduler.checkNowAsync(this)
 
         // Initialize schedule-only class alerts.
         ScheduleAlertManager.ensureChannel(this)

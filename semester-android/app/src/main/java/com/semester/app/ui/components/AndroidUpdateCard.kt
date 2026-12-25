@@ -31,9 +31,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.semester.app.BuildConfig
-import com.semester.app.ui.theme.SemesterColors
 import com.semester.app.ui.theme.LocalIsDarkTheme
-import com.semester.app.ui.components.liquidGlass
+import com.semester.app.ui.theme.SemesterColors
 import com.semester.app.updates.AndroidRelease
 import com.semester.app.updates.AndroidUpdateManager
 import com.semester.app.updates.UpdateFeedNotPublishedException
@@ -53,8 +52,24 @@ fun AndroidUpdateCard() {
     var downloadedApk by remember { mutableStateOf<File?>(null) }
     var checking by remember { mutableStateOf(false) }
     var downloading by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf("Automatic checks run at most once a day while this section is open.") }
+    var message by remember { mutableStateOf("Checks GitHub Releases automatically on launch and every 6 hours.") }
     var checkFailed by remember { mutableStateOf(false) }
+
+    suspend fun installApk(apk: File) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !manager.canInstallPackages()) {
+            context.startActivity(manager.installPermissionIntent())
+            message = "Allow Semester to install updates in Android settings, then tap Install update again."
+            return
+        }
+        val sessionOk = runCatching {
+            manager.installViaPackageInstaller(apk)
+        }.getOrDefault(false)
+        if (!sessionOk) {
+            context.startActivity(manager.installerIntent(apk))
+        } else {
+            message = "Update handed off to Android installer."
+        }
+    }
 
     suspend fun checkForUpdates() {
         if (checking) return
@@ -66,7 +81,11 @@ fun AndroidUpdateCard() {
             release = available
             downloadedApk = null
             manager.recordSuccessfulCheck(available != null)
-            message = if (available == null) "You’re up to date · v${BuildConfig.VERSION_NAME}" else "Version ${available.version} is ready to download."
+            message = if (available == null) {
+                "You’re up to date · v${BuildConfig.VERSION_NAME}"
+            } else {
+                "Version ${available.version} is ready to install."
+            }
         } catch (error: Exception) {
             if (error is UpdateFeedNotPublishedException) {
                 release = null
@@ -75,7 +94,8 @@ fun AndroidUpdateCard() {
                 message = "No Android release has been published yet. Check again after the next release."
             } else {
                 checkFailed = true
-                message = error.message?.take(180)?.let { "Couldn’t check for updates: $it" } ?: "Couldn’t check for updates. Try again when online."
+                message = error.message?.take(180)?.let { "Couldn’t check for updates: $it" }
+                    ?: "Couldn’t check for updates. Try again when online."
             }
         } finally {
             checking = false
@@ -98,7 +118,7 @@ fun AndroidUpdateCard() {
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text("App updates", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
-                Text("Installed version · ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Installed version · v${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (checking || downloading) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
         }
@@ -125,13 +145,16 @@ fun AndroidUpdateCard() {
                         val candidate = release ?: return@Button
                         scope.launch {
                             downloading = true
+                            checkFailed = false
                             message = "Downloading and verifying the signed APK…"
                             try {
-                                downloadedApk = withContext(Dispatchers.IO) { manager.downloadAndVerify(candidate) }
-                                message = "Verified successfully. Android will confirm the app signature before installing."
+                                val apk = withContext(Dispatchers.IO) { manager.downloadAndVerify(candidate) }
+                                downloadedApk = apk
+                                installApk(apk)
                             } catch (error: Exception) {
                                 checkFailed = true
-                                message = error.message?.take(180)?.let { "Download failed: $it" } ?: "Download failed. Check your connection and retry."
+                                message = error.message?.take(180)?.let { "Download failed: $it" }
+                                    ?: "Download failed. Check your connection and retry."
                             } finally {
                                 downloading = false
                             }
@@ -141,7 +164,7 @@ fun AndroidUpdateCard() {
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                 ) {
-                    Text("Download update", color = MaterialTheme.colorScheme.onPrimary)
+                    Text("Download & install", color = MaterialTheme.colorScheme.onPrimary)
                 }
             }
 
@@ -149,16 +172,14 @@ fun AndroidUpdateCard() {
                 Button(
                     onClick = {
                         val apk = downloadedApk ?: return@Button
-                        try {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !manager.canInstallPackages()) {
-                                context.startActivity(manager.installPermissionIntent())
-                                message = "Allow Semester to install updates in Android settings, then tap Install update again."
-                            } else {
-                                context.startActivity(manager.installerIntent(apk))
+                        scope.launch {
+                            try {
+                                installApk(apk)
+                            } catch (error: Exception) {
+                                checkFailed = true
+                                message = error.message?.take(180)?.let { "Couldn’t start installer: $it" }
+                                    ?: "Couldn’t start installer."
                             }
-                        } catch (error: Exception) {
-                            checkFailed = true
-                            message = error.message?.take(180)?.let { "Couldn’t open Android installer: $it" } ?: "Couldn’t open Android installer."
                         }
                     },
                     shape = RoundedCornerShape(14.dp),

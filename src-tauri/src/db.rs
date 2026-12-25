@@ -218,6 +218,8 @@ fn sanitize_ui_preferences(raw: &Value) -> serde_json::Map<String, Value> {
         "accent_color",
         "compact_mode",
         "show_percentages",
+        "auto_update",
+        "launch_at_startup",
     ];
     let mut clean = serde_json::Map::new();
     if let Some(obj) = raw.as_object() {
@@ -1301,7 +1303,20 @@ impl DesktopDb {
             "warning_threshold".to_string(),
             prof.get("warning_threshold").cloned().unwrap_or(json!(76)),
         );
+        prefs
+            .entry("auto_update".to_string())
+            .or_insert_with(|| json!(true));
+        prefs
+            .entry("launch_at_startup".to_string())
+            .or_insert_with(|| json!(true));
         Ok(Value::Object(prefs))
+    }
+
+    pub fn get_bool_pref(&self, key: &str, default: bool) -> bool {
+        self.get_preferences()
+            .ok()
+            .and_then(|p| p.get(key).and_then(|v| v.as_bool()))
+            .unwrap_or(default)
     }
 
     pub fn update_preferences(&self, patch: &Value) -> Result<Value, String> {
