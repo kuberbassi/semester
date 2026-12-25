@@ -162,7 +162,7 @@
       if (cardAndroid) cardAndroid.classList.add('recommended');
       if (primaryLabel) primaryLabel.textContent = releaseState.hasAndroidApk ? 'Download for Android (APK)' : 'View Android releases';
       if (primaryMeta) primaryMeta.textContent = releaseState.hasAndroidApk
-        ? 'Android 8.0+ · Direct APK from GitHub Release ' + releaseState.tag
+        ? 'Android 8.0+ · Opens GitHub Release ' + releaseState.tag
         : 'Android 8.0+ · Opens the official GitHub Releases page';
     } else {
       if (primaryLabel) primaryLabel.textContent = releaseState.hasWindowsInstaller ? 'Download for Windows (x64)' : 'View Windows releases';
@@ -230,7 +230,8 @@
       releaseState.tag = release.tag_name || release.name || 'Latest';
       releaseState.releaseUrl = releaseUrl;
       releaseState.windowsUrl = windowsAsset ? trustedReleaseAssetUrl(windowsAsset) : releaseUrl;
-      releaseState.androidUrl = androidAsset ? trustedReleaseAssetUrl(androidAsset) : releaseUrl;
+      // Mobile browsers can stall at 100% on GitHub's direct APK redirect, so open the latest release page.
+      releaseState.androidUrl = releaseUrl;
       releaseState.windowsName = windowsAsset ? windowsAsset.name : 'Windows installer not published in this release';
       releaseState.windowsSize = windowsAsset ? formatAssetSize(windowsAsset.size) : 'See available assets on GitHub Releases';
       releaseState.androidName = androidAsset ? androidAsset.name : 'Android APK not published in this release';
