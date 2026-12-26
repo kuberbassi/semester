@@ -28,7 +28,7 @@
     "android:mirror": "powershell -ExecutionPolicy Bypass -File scripts/android-dev.ps1 mirror"
   },
   "devDependencies": {
-    "esbuild": "^0.27.2",
-    "tsx": "^4.21.0"
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.16"
   }
 }
