@@ -74,8 +74,8 @@ gradle.taskGraph.whenReady {
     }
 }
 
-val appVersionName = providers.gradleProperty("appVersion").orElse("3.2.3").get()
-val appVersionCode = providers.gradleProperty("versionCode").orElse("3002003").get().toInt()
+val appVersionName = providers.gradleProperty("appVersion").orElse("3.2.4").get()
+val appVersionCode = providers.gradleProperty("versionCode").orElse("3002004").get().toInt()
 
 android {
     namespace = "com.semester.app"
