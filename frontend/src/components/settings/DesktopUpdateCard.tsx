@@ -222,6 +222,33 @@ const DesktopUpdateCard: React.FC<Props> = ({ showToast }) => {
                             <span className={`pointer-events-none inline-block h-4 w-4 rounded-full bg-white shadow transform transition-transform mt-[3px] ${autostart ? 'translate-x-[22px]' : 'translate-x-[3px]'}`} />
                         </button>
                     </label>
+
+                    <div className="pt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-on-surface-variant/80">
+                        <span>Built by <strong className="text-on-surface font-semibold">Kuber Bassi</strong></span>
+                        <div className="flex flex-wrap items-center gap-3">
+                            <button
+                                type="button"
+                                onClick={() => void handleOpenGitHub(REPO_URL)}
+                                className="hover:text-primary transition-colors cursor-pointer font-medium"
+                            >
+                                GitHub
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => void handleOpenGitHub('https://kuberbassi.com')}
+                                className="hover:text-primary transition-colors cursor-pointer"
+                            >
+                                kuberbassi.com
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => void handleOpenGitHub('mailto:me@kuberbassi.com')}
+                                className="hover:text-primary transition-colors cursor-pointer"
+                            >
+                                me@kuberbassi.com
+                            </button>
+                        </div>
+                    </div>
                 </div>
             </div>
         </section>
