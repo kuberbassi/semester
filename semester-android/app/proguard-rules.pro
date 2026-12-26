@@ -1,7 +1,17 @@
 # Keep JNA & UniFFI native Rust bridge classes
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod,Exceptions
 -keep class com.sun.jna.** { *; }
 -keep class * implements com.sun.jna.** { *; }
--keep class uniffi.semester_core.** { *; }
+-keep class * extends com.sun.jna.Structure { *; }
+-keep class * extends com.sun.jna.PointerType { *; }
+-keep class * extends com.sun.jna.Union { *; }
+-keep class * extends com.sun.jna.Callback { *; }
+-keepclassmembers class * extends com.sun.jna.Structure {
+    public <fields>;
+    public java.util.List getFieldOrder();
+}
+-keep class uniffi.** { *; }
+-keep class com.semester.app.SemesterApplication { *; }
 -dontwarn java.awt.**
 -dontwarn java.lang.ref.Cleaner
 
