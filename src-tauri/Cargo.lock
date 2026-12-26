@@ -3518,7 +3518,7 @@ dependencies = [
 
 [[package]]
 name = "semester"
-version = "3.2.4"
+version = "3.2.5"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -3545,7 +3545,7 @@ dependencies = [
 
 [[package]]
 name = "semester-core"
-version = "3.2.4"
+version = "3.2.5"
 dependencies = [
  "base64 0.22.1",
  "chrono",
