@@ -35,8 +35,17 @@ export const LivePeriodRadarWidget: React.FC<LivePeriodRadarWidgetProps> = ({
     const [currentTime, setCurrentTime] = useState(new Date());
 
     useEffect(() => {
-        const interval = setInterval(() => setCurrentTime(new Date()), 30000);
-        return () => clearInterval(interval);
+        const updateNow = () => {
+            if (!document.hidden) {
+                setCurrentTime(new Date());
+            }
+        };
+        const interval = setInterval(updateNow, 30000);
+        document.addEventListener('visibilitychange', updateNow);
+        return () => {
+            clearInterval(interval);
+            document.removeEventListener('visibilitychange', updateNow);
+        };
     }, []);
 
     const currentMinutes = currentTime.getHours() * 60 + currentTime.getMinutes();

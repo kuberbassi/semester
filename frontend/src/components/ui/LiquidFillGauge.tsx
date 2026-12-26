@@ -39,12 +39,17 @@ export const LiquidFillGauge: React.FC<LiquidFillGaugeProps> = ({
     // Wave parameters
     const fillLevel = size * (1 - clampedPct / 100);
 
-    // Dynamic wave animation loop via requestAnimationFrame & GSAP
+    // Dynamic wave animation loop via requestAnimationFrame & GSAP (pauses when tab/window is hidden)
     useEffect(() => {
-        let animationFrameId: number;
+        let animationFrameId: number | null = null;
+        let active = true;
         let step = 0;
 
         const animateWaves = () => {
+            if (!active || document.hidden) {
+                animationFrameId = null;
+                return;
+            }
             step += 0.04;
             const amp1 = isSloshing ? 14 : 7;
             const amp2 = isSloshing ? 10 : 5;
@@ -77,8 +82,30 @@ export const LiquidFillGauge: React.FC<LiquidFillGaugeProps> = ({
             animationFrameId = requestAnimationFrame(animateWaves);
         };
 
-        animationFrameId = requestAnimationFrame(animateWaves);
-        return () => cancelAnimationFrame(animationFrameId);
+        const startIfVisible = () => {
+            if (active && !document.hidden && animationFrameId === null) {
+                animationFrameId = requestAnimationFrame(animateWaves);
+            }
+        };
+
+        const onVisibilityChange = () => {
+            if (document.hidden) {
+                if (animationFrameId !== null) {
+                    cancelAnimationFrame(animationFrameId);
+                    animationFrameId = null;
+                }
+            } else {
+                startIfVisible();
+            }
+        };
+
+        startIfVisible();
+        document.addEventListener('visibilitychange', onVisibilityChange);
+        return () => {
+            active = false;
+            document.removeEventListener('visibilitychange', onVisibilityChange);
+            if (animationFrameId !== null) cancelAnimationFrame(animationFrameId);
+        };
     }, [clampedPct, fillLevel, isSloshing, size]);
 
     // Handle interactive fluid slosh on click / tap

@@ -27,9 +27,19 @@ export const SloshGauge: React.FC<SloshGaugeProps> = ({
   useEffect(() => {
     const ctx = gsap.context(() => {
       let t = 0;
+      let reqId: number | null = null;
+      let active = true;
+
       const animate = () => {
+        if (!active || document.hidden) {
+          reqId = null;
+          return;
+        }
         t += 0.04;
-        if (!waveRef.current) return;
+        if (!waveRef.current) {
+          reqId = null;
+          return;
+        }
         const radius = (size - strokeWidth * 2) / 2;
         const cy = size / 2;
         const fillHeight = (clampedValue / 100) * (radius * 2);
@@ -45,10 +55,33 @@ export const SloshGauge: React.FC<SloshGaugeProps> = ({
 
         const pathData = `M ${x1} ${yBase} Q ${x1 + (mx - x1) / 2} ${my1}, ${mx} ${yBase} Q ${mx + (x2 - mx) / 2} ${my2}, ${x2} ${yBase} L ${x2} ${size} L ${x1} ${size} Z`;
         waveRef.current.setAttribute('d', pathData);
-        requestAnimationFrame(animate);
+        reqId = requestAnimationFrame(animate);
       };
-      const reqId = requestAnimationFrame(animate);
-      return () => cancelAnimationFrame(reqId);
+
+      const startIfVisible = () => {
+        if (active && !document.hidden && reqId === null) {
+          reqId = requestAnimationFrame(animate);
+        }
+      };
+
+      const onVisibilityChange = () => {
+        if (document.hidden) {
+          if (reqId !== null) {
+            cancelAnimationFrame(reqId);
+            reqId = null;
+          }
+        } else {
+          startIfVisible();
+        }
+      };
+
+      startIfVisible();
+      document.addEventListener('visibilitychange', onVisibilityChange);
+      return () => {
+        active = false;
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+        if (reqId !== null) cancelAnimationFrame(reqId);
+      };
     }, containerRef);
 
     return () => ctx.revert();

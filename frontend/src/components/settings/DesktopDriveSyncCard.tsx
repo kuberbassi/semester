@@ -33,10 +33,17 @@ const DesktopDriveSyncCard: React.FC<Props> = ({ showToast }) => {
 
     useEffect(() => {
         void refresh();
-        const t = window.setInterval(() => {
-            void desktopDb.driveGetStatus().then(setStatus).catch(() => undefined);
-        }, 4000);
-        return () => window.clearInterval(t);
+        const poll = () => {
+            if (!document.hidden) {
+                void desktopDb.driveGetStatus().then(setStatus).catch(() => undefined);
+            }
+        };
+        const t = window.setInterval(poll, 10000);
+        document.addEventListener('visibilitychange', poll);
+        return () => {
+            window.clearInterval(t);
+            document.removeEventListener('visibilitychange', poll);
+        };
     }, [refresh]);
 
     const run = async (fn: () => Promise<unknown>, ok: string) => {

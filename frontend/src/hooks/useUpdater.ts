@@ -27,6 +27,7 @@ export function useUpdater(onToast: (msg: string) => void, autoUpdateEnabled = t
     checkingRef.current = checkingUpdate;
     const installingRef = useRef(installingUpdate);
     installingRef.current = installingUpdate;
+    const lastCheckAtRef = useRef(0);
 
     useEffect(() => {
         void getAppVersion().then(setAppVersion).catch(() => setAppVersion('unknown'));
@@ -114,6 +115,8 @@ export function useUpdater(onToast: (msg: string) => void, autoUpdateEnabled = t
 
     const handleCheckUpdate = async () => {
         if (checkingRef.current || installingRef.current) return;
+        if (Date.now() - lastCheckAtRef.current < 2500) return;
+        lastCheckAtRef.current = Date.now();
         checkingRef.current = true;
         setCheckingUpdate(true);
         setUpdateError(null);

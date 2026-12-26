@@ -4,8 +4,8 @@ mod db;
 mod drive_sync;
 mod external;
 mod ipu;
-mod startup;
 mod updater;
+mod webview_opt;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -19,19 +19,50 @@ use ipu::{IpuCaptchaSession, IpuFieldNames, IpuSessionManager};
 use semester_core::models::{BunkGuard, SemesterResultData, TimetableSlot};
 use serde_json::Value;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
-use tauri::{
-    menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem},
-    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    RunEvent, WindowEvent,
-};
+use tauri::WindowEvent;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
-const TRAY_ID: &str = "semester-tray";
-
-static ALLOW_EXIT: AtomicBool = AtomicBool::new(false);
 static UPDATE_BUSY: AtomicBool = AtomicBool::new(false);
-static TRAY_STATUS_GEN: AtomicU64 = AtomicU64::new(0);
+static FOCUS_IDLE_GEN: AtomicU64 = AtomicU64::new(0);
+
+#[cfg(windows)]
+fn cleanup_legacy_autostart_entry() {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+    use windows::Win32::System::Registry::{
+        HKEY, HKEY_CURRENT_USER, KEY_SET_VALUE, RegCloseKey, RegDeleteValueW, RegOpenKeyExW,
+    };
+    use windows::core::PCWSTR;
+
+    fn encode_wide_z(s: &str) -> Vec<u16> {
+        OsStr::new(s)
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect()
+    }
+
+    let subkey = encode_wide_z(r"Software\Microsoft\Windows\CurrentVersion\Run");
+    let value_name = encode_wide_z("Semester");
+    let mut hkey = HKEY::default();
+    let err = unsafe {
+        RegOpenKeyExW(
+            HKEY_CURRENT_USER,
+            PCWSTR(subkey.as_ptr()),
+            None,
+            KEY_SET_VALUE,
+            &mut hkey,
+        )
+    };
+    if err.0 == 0 {
+        unsafe {
+            let _ = RegDeleteValueW(hkey, PCWSTR(value_name.as_ptr()));
+            let _ = RegCloseKey(hkey);
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn cleanup_legacy_autostart_entry() {}
 
 struct UpdateBusyGuard;
 
@@ -58,16 +89,9 @@ pub struct AppState {
     pub app_data_dir: PathBuf,
     pub latest_update: Arc<Mutex<Option<updater::UpdateInfo>>>,
     pub http: reqwest::Client,
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
-    pub tray_startup_item: Mutex<Option<CheckMenuItem<tauri::Wry>>>,
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
-    pub tray_auto_update_item: Mutex<Option<CheckMenuItem<tauri::Wry>>>,
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
-    pub tray_check_update_item: Mutex<Option<MenuItem<tauri::Wry>>>,
 }
 
 fn exit_app_cleanly(app: &AppHandle) {
-    ALLOW_EXIT.store(true, Ordering::Relaxed);
     app.exit(0);
 }
 
@@ -82,101 +106,13 @@ fn show_main_window(app: &AppHandle) {
     });
 }
 
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
-pub(crate) fn update_tray_startup(app: &AppHandle, enabled: bool) {
-    if let Some(st) = app.try_state::<AppState>() {
-        if let Ok(guard) = st.tray_startup_item.lock() {
-            if let Some(item) = guard.as_ref() {
-                let item_c = item.clone();
-                tauri::async_runtime::spawn_blocking(move || {
-                    let _ = item_c.set_checked(enabled);
-                });
-            }
-        }
-    }
-}
-
-#[cfg(any(target_os = "android", target_os = "ios"))]
-pub(crate) fn update_tray_startup(_app: &AppHandle, _enabled: bool) {}
-
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
-pub(crate) fn update_tray_auto_update(app: &AppHandle, enabled: bool) {
-    if let Some(st) = app.try_state::<AppState>() {
-        if let Ok(guard) = st.tray_auto_update_item.lock() {
-            if let Some(item) = guard.as_ref() {
-                let item_c = item.clone();
-                tauri::async_runtime::spawn_blocking(move || {
-                    let _ = item_c.set_checked(enabled);
-                });
-            }
-        }
-    }
-}
-
-#[cfg(any(target_os = "android", target_os = "ios"))]
-pub(crate) fn update_tray_auto_update(_app: &AppHandle, _enabled: bool) {}
-
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
-pub(crate) fn update_tray_check_status(app: &AppHandle, label: &str, enabled: bool) {
-    if let Some(st) = app.try_state::<AppState>() {
-        if let Ok(guard) = st.tray_check_update_item.lock() {
-            if let Some(item) = guard.as_ref() {
-                let item_c = item.clone();
-                let label_s = label.to_string();
-                tauri::async_runtime::spawn_blocking(move || {
-                    let _ = item_c.set_text(label_s);
-                    let _ = item_c.set_enabled(enabled);
-                });
-            }
-        }
-    }
-}
-
-#[cfg(any(target_os = "android", target_os = "ios"))]
-pub(crate) fn update_tray_check_status(_app: &AppHandle, _label: &str, _enabled: bool) {}
-
-pub(crate) fn update_tray_download_progress(app: &AppHandle, version: &str, stage: &str, percent: u8) {
-    let label = match stage {
-        "verifying" => format!("Verifying Update v{version}..."),
-        "launching" => format!("Applying Update v{version}..."),
-        _ => format!("Downloading v{version} ({percent}%)..."),
-    };
-    update_tray_check_status(app, &label, false);
-}
-
-fn idle_check_label(latest: Option<&updater::UpdateInfo>) -> String {
-    match latest {
-        Some(info) if info.update_available && info.download_url.is_some() => {
-            format!("Install Update v{}", info.latest_version)
-        }
-        _ => "Check for Updates".to_string(),
-    }
-}
-
-fn schedule_tray_status_reset(app: AppHandle) {
-    let gen_id = TRAY_STATUS_GEN.fetch_add(1, Ordering::SeqCst) + 1;
-    tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(std::time::Duration::from_secs(4)).await;
-        if TRAY_STATUS_GEN.load(Ordering::SeqCst) != gen_id || UPDATE_BUSY.load(Ordering::Relaxed) {
-            return;
-        }
-        let cached = app
-            .try_state::<AppState>()
-            .and_then(|st| st.latest_update.lock().ok().and_then(|g| g.clone()));
-        let label = idle_check_label(cached.as_ref());
-        update_tray_check_status(&app, &label, true);
-    });
-}
-
 async fn apply_update_inner(app: &AppHandle, info: &updater::UpdateInfo) -> Result<(), String> {
     let st = app
         .try_state::<AppState>()
         .ok_or_else(|| "Application state is unavailable".to_string())?;
     let version = app.package_info().version.to_string();
 
-    TRAY_STATUS_GEN.fetch_add(1, Ordering::SeqCst);
     let _ = app.emit("update-installing", true);
-    update_tray_download_progress(app, &info.latest_version, "downloading", 0);
     log::info!(
         "Downloading Semester update v{} -> v{}",
         version,
@@ -190,8 +126,6 @@ async fn apply_update_inner(app: &AppHandle, info: &updater::UpdateInfo) -> Resu
                 log::error!("Update download failed: {err}");
                 let _ = app.emit("update-installing", false);
                 let _ = app.emit("update-error", err.clone());
-                let fallback = idle_check_label(Some(info));
-                update_tray_check_status(app, &fallback, true);
                 return Err(err);
             }
         };
@@ -200,8 +134,6 @@ async fn apply_update_inner(app: &AppHandle, info: &updater::UpdateInfo) -> Resu
         log::error!("Installer launch failed: {err}");
         let _ = app.emit("update-installing", false);
         let _ = app.emit("update-error", err.clone());
-        let fallback = idle_check_label(Some(info));
-        update_tray_check_status(app, &fallback, true);
         return Err(err);
     }
 
@@ -222,9 +154,7 @@ async fn run_update_cycle(
     };
     let version = app.package_info().version.to_string();
 
-    TRAY_STATUS_GEN.fetch_add(1, Ordering::SeqCst);
     let _ = app.emit("update-checking", true);
-    update_tray_check_status(&app, "Checking for Updates...", false);
 
     let res = updater::check_for_update(&st.http, &version).await;
     let _ = app.emit("update-checking", false);
@@ -235,12 +165,6 @@ async fn run_update_cycle(
             log::warn!("Update check failed: {err}");
             if surface_errors {
                 let _ = app.emit("update-error", err);
-                update_tray_check_status(&app, "Update Check Failed", true);
-                schedule_tray_status_reset(app);
-            } else {
-                let cached = st.latest_update.lock().ok().and_then(|g| g.clone());
-                let label = idle_check_label(cached.as_ref());
-                update_tray_check_status(&app, &label, true);
             }
             return;
         }
@@ -252,12 +176,6 @@ async fn run_update_cycle(
     let _ = app.emit("update-checked", info.clone());
 
     if !info.update_available {
-        if surface_errors {
-            update_tray_check_status(&app, &format!("Up to date (v{version})"), true);
-            schedule_tray_status_reset(app);
-        } else {
-            update_tray_check_status(&app, "Check for Updates", true);
-        }
         return;
     }
 
@@ -268,9 +186,6 @@ async fn run_update_cycle(
 
     if auto_install && info.download_url.is_some() {
         let _ = apply_update_inner(&app, &info).await;
-    } else {
-        let label = idle_check_label(Some(&info));
-        update_tray_check_status(&app, &label, true);
     }
 }
 
@@ -1038,7 +953,7 @@ async fn drive_disconnect(state: State<'_, AppState>) -> Result<(), String> {
     state.sync.disconnect().await
 }
 
-// ─── Native GitHub-Release Silent Updater & Startup Commands ────────────────
+// ─── Native GitHub-Release Silent Updater Commands ───────────────────────────
 
 #[tauri::command]
 fn get_app_version(app: AppHandle) -> String {
@@ -1059,9 +974,7 @@ async fn check_for_update(
         .ok_or_else(|| "An update check or installation is already running".to_string())?;
     let version = app.package_info().version.to_string();
 
-    TRAY_STATUS_GEN.fetch_add(1, Ordering::SeqCst);
     let _ = app.emit("update-checking", true);
-    update_tray_check_status(&app, "Checking for Updates...", false);
 
     let res = updater::check_for_update(&state.http, &version).await;
     let _ = app.emit("update-checking", false);
@@ -1074,19 +987,10 @@ async fn check_for_update(
             let _ = app.emit("update-checked", info.clone());
             if info.update_available {
                 let _ = app.emit("update-available", info.clone());
-                let label = idle_check_label(Some(&info));
-                update_tray_check_status(&app, &label, true);
-            } else {
-                update_tray_check_status(&app, &format!("Up to date (v{version})"), true);
-                schedule_tray_status_reset(app);
             }
             Ok(info)
         }
-        Err(err) => {
-            update_tray_check_status(&app, "Update Check Failed", true);
-            schedule_tray_status_reset(app);
-            Err(err)
-        }
+        Err(err) => Err(err),
     }
 }
 
@@ -1098,42 +1002,6 @@ async fn download_and_install_update(
     let _guard = UpdateBusyGuard::try_acquire()
         .ok_or_else(|| "An update check or installation is already running".to_string())?;
     apply_update_inner(&app, &info).await
-}
-
-#[tauri::command]
-async fn get_autostart_enabled(state: State<'_, AppState>) -> Result<bool, String> {
-    let db = Arc::clone(&state.db);
-    let pref = tokio::task::spawn_blocking(move || db.get_bool_pref("launch_at_startup", true))
-        .await
-        .map_err(|e| e.to_string())?;
-    if cfg!(windows) {
-        Ok(pref || startup::is_enabled())
-    } else {
-        Ok(pref)
-    }
-}
-
-#[tauri::command]
-async fn set_autostart_enabled(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    enabled: bool,
-) -> Result<bool, String> {
-    if !cfg!(debug_assertions) {
-        startup::set_enabled(enabled)?;
-    }
-    let db = Arc::clone(&state.db);
-    tokio::task::spawn_blocking(move || {
-        db.update_preferences(&serde_json::json!({ "launch_at_startup": enabled }))
-    })
-    .await
-    .map_err(|e| e.to_string())??;
-    update_tray_startup(&app, enabled);
-    let _ = app.emit(
-        "settings-changed",
-        serde_json::json!({ "launch_at_startup": enabled }),
-    );
-    Ok(enabled)
 }
 
 #[tauri::command]
@@ -1156,7 +1024,6 @@ async fn set_auto_update_enabled(
     })
     .await
     .map_err(|e| e.to_string())??;
-    update_tray_auto_update(&app, enabled);
     let _ = app.emit(
         "settings-changed",
         serde_json::json!({ "auto_update": enabled }),
@@ -1174,7 +1041,7 @@ async fn set_auto_update_enabled(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let app = tauri::Builder::default()
+    tauri::Builder::default()
         .setup(|app| {
             if cfg!(debug_assertions) {
                 app.handle().plugin(
@@ -1201,174 +1068,8 @@ pub fn run() {
                 .build()
                 .unwrap_or_default();
 
-            let launch_at_startup = db.get_bool_pref("launch_at_startup", true);
-            let auto_update = db.get_bool_pref("auto_update", true);
-            if launch_at_startup && !cfg!(debug_assertions) {
-                if let Err(err) = startup::set_enabled(true) {
-                    log::warn!("Failed to sync Windows startup entry: {err}");
-                }
-            }
-
-            #[cfg(not(any(target_os = "android", target_os = "ios")))]
-            let (tray_startup_handle, tray_auto_update_handle, tray_check_update_handle) = {
-                let version = app.package_info().version.to_string();
-                let open_main =
-                    MenuItem::with_id(app, "open_main", "Open Semester", true, None::<&str>)?;
-                let sep1 = PredefinedMenuItem::separator(app)?;
-                let startup_item = CheckMenuItem::with_id(
-                    app,
-                    "toggle_startup",
-                    "Start with Windows",
-                    true,
-                    launch_at_startup,
-                    None::<&str>,
-                )?;
-                let auto_update_item = CheckMenuItem::with_id(
-                    app,
-                    "toggle_auto_update",
-                    "Automatic Updates",
-                    true,
-                    auto_update,
-                    None::<&str>,
-                )?;
-                let check_update_item = MenuItem::with_id(
-                    app,
-                    "check_updates",
-                    "Check for Updates",
-                    true,
-                    None::<&str>,
-                )?;
-                let sep2 = PredefinedMenuItem::separator(app)?;
-                let version_item = MenuItem::with_id(
-                    app,
-                    "version_info",
-                    format!("Semester v{version}"),
-                    false,
-                    None::<&str>,
-                )?;
-                let github_item =
-                    MenuItem::with_id(app, "open_github", "GitHub Repository", true, None::<&str>)?;
-                let sep3 = PredefinedMenuItem::separator(app)?;
-                let quit = MenuItem::with_id(app, "quit", "Quit Semester", true, None::<&str>)?;
-                let menu = Menu::with_items(
-                    app,
-                    &[
-                        &open_main,
-                        &sep1,
-                        &startup_item,
-                        &auto_update_item,
-                        &check_update_item,
-                        &sep2,
-                        &version_item,
-                        &github_item,
-                        &sep3,
-                        &quit,
-                    ],
-                )?;
-
-                if let Some(icon) = app.default_window_icon().cloned() {
-                    let _ = TrayIconBuilder::with_id(TRAY_ID)
-                        .icon(icon)
-                        .menu(&menu)
-                        .show_menu_on_left_click(false)
-                        .tooltip(format!("Semester v{version}"))
-                        .on_tray_icon_event(|tray, event| {
-                            if let TrayIconEvent::DoubleClick {
-                                button: MouseButton::Left,
-                                ..
-                            } = event
-                            {
-                                show_main_window(tray.app_handle());
-                            } else if let TrayIconEvent::Click {
-                                button: MouseButton::Left,
-                                button_state: MouseButtonState::Up,
-                                ..
-                            } = event
-                            {
-                                show_main_window(tray.app_handle());
-                            }
-                        })
-                        .on_menu_event(move |app, event| match event.id.as_ref() {
-                            "open_main" => show_main_window(app),
-                            "toggle_startup" => {
-                                let app_c = app.clone();
-                                tauri::async_runtime::spawn(async move {
-                                    if let Some(st) = app_c.try_state::<AppState>() {
-                                        let next = !st.db.get_bool_pref("launch_at_startup", true);
-                                        if !cfg!(debug_assertions) {
-                                            if let Err(err) = startup::set_enabled(next) {
-                                                log::warn!("Failed to update startup entry: {err}");
-                                                update_tray_startup(&app_c, !next);
-                                                return;
-                                            }
-                                        }
-                                        let _ = st.db.update_preferences(
-                                            &serde_json::json!({ "launch_at_startup": next }),
-                                        );
-                                        update_tray_startup(&app_c, next);
-                                        let _ = app_c.emit(
-                                            "settings-changed",
-                                            serde_json::json!({ "launch_at_startup": next }),
-                                        );
-                                    }
-                                });
-                            }
-                            "toggle_auto_update" => {
-                                let app_c = app.clone();
-                                tauri::async_runtime::spawn(async move {
-                                    if let Some(st) = app_c.try_state::<AppState>() {
-                                        let next = !st.db.get_bool_pref("auto_update", true);
-                                        let _ = st.db.update_preferences(
-                                            &serde_json::json!({ "auto_update": next }),
-                                        );
-                                        update_tray_auto_update(&app_c, next);
-                                        let _ = app_c.emit(
-                                            "settings-changed",
-                                            serde_json::json!({ "auto_update": next }),
-                                        );
-                                        if next {
-                                            run_update_cycle(app_c, Some(true), false).await;
-                                        }
-                                    }
-                                });
-                            }
-                            "check_updates" => {
-                                let app_c = app.clone();
-                                tauri::async_runtime::spawn(async move {
-                                    let cached_ready = app_c
-                                        .try_state::<AppState>()
-                                        .and_then(|st| {
-                                            st.latest_update.lock().ok().and_then(|g| g.clone())
-                                        })
-                                        .filter(|info| {
-                                            info.update_available && info.download_url.is_some()
-                                        });
-                                    if let Some(info) = cached_ready {
-                                        if let Some(_guard) = UpdateBusyGuard::try_acquire() {
-                                            if let Err(err) = apply_update_inner(&app_c, &info).await {
-                                                log::warn!("Tray update install failed: {err}");
-                                            }
-                                        }
-                                        return;
-                                    }
-                                    run_update_cycle(app_c, None, true).await;
-                                });
-                            }
-                            "open_github" => {
-                                let _ = external::open_url(updater::REPO_URL);
-                            }
-                            "quit" => exit_app_cleanly(app),
-                            _ => {}
-                        })
-                        .build(app);
-                }
-
-                (
-                    Some(startup_item),
-                    Some(auto_update_item),
-                    Some(check_update_item),
-                )
-            };
+            // Best-effort one-shot cleanup of stale autostart entry left by older builds.
+            cleanup_legacy_autostart_entry();
 
             app.manage(AppState {
                 db,
@@ -1378,15 +1079,9 @@ pub fn run() {
                 app_data_dir: data_dir,
                 latest_update,
                 http,
-                #[cfg(not(any(target_os = "android", target_os = "ios")))]
-                tray_startup_item: Mutex::new(tray_startup_handle),
-                #[cfg(not(any(target_os = "android", target_os = "ios")))]
-                tray_auto_update_item: Mutex::new(tray_auto_update_handle),
-                #[cfg(not(any(target_os = "android", target_os = "ios")))]
-                tray_check_update_item: Mutex::new(tray_check_update_handle),
             });
 
-            // Background update check: 10s after start, then every 6 hours.
+            // Background update check: 10s after start, then every 6 hours while app is open.
             {
                 let app_u = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
@@ -1404,20 +1099,45 @@ pub fn run() {
                 });
             }
 
-            let is_autostart = startup::has_autostart_arg(std::env::args());
-            if !is_autostart {
-                show_main_window(app.handle());
-            }
+            // Trim WebView2 + Rust working set once startup settles.
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+                let _ = tokio::task::spawn_blocking(webview_opt::trim_process_tree).await;
+            });
+
+            show_main_window(app.handle());
 
             Ok(())
         })
         .on_window_event(|window, event| {
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             if window.label() == "main" {
-                if let WindowEvent::CloseRequested { api, .. } = event {
-                    if !ALLOW_EXIT.load(Ordering::Relaxed) {
-                        api.prevent_close();
-                        let _ = window.hide();
+                if let WindowEvent::Focused(focused) = event {
+                    if let Some(st) = window.try_state::<AppState>() {
+                        st.sync.set_window_active(*focused);
+                    }
+                    if *focused {
+                        FOCUS_IDLE_GEN.fetch_add(1, Ordering::SeqCst);
+                        if let Some(win) = window.app_handle().get_webview_window("main") {
+                            webview_opt::resume_for_active(&win);
+                        }
+                    } else {
+                        let gen_id = FOCUS_IDLE_GEN.fetch_add(1, Ordering::SeqCst) + 1;
+                        let app_c = window.app_handle().clone();
+                        tauri::async_runtime::spawn(async move {
+                            tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+                            if FOCUS_IDLE_GEN.load(Ordering::SeqCst) != gen_id {
+                                return;
+                            }
+                            if let Some(win) = app_c.get_webview_window("main") {
+                                if !win.is_focused().unwrap_or(false) {
+                                    webview_opt::suspend_for_idle(&win);
+                                    let _ =
+                                        tokio::task::spawn_blocking(webview_opt::trim_process_tree)
+                                            .await;
+                                }
+                            }
+                        });
                     }
                 }
             }
@@ -1435,8 +1155,6 @@ pub fn run() {
             get_cached_update,
             check_for_update,
             download_and_install_update,
-            get_autostart_enabled,
-            set_autostart_enabled,
             get_auto_update_enabled,
             set_auto_update_enabled,
             db_get_profile,
@@ -1496,16 +1214,6 @@ pub fn run() {
             save_pdf_to_downloads,
             drive_disconnect,
         ])
-        .build(tauri::generate_context!())
-        .expect("error while building tauri application");
-
-    app.run(|_app_handle, event| {
-        #[cfg(not(any(target_os = "android", target_os = "ios")))]
-        if let RunEvent::ExitRequested { api, code, .. } = event {
-            if code.is_none() && !ALLOW_EXIT.load(Ordering::Relaxed) {
-                api.prevent_exit();
-            }
-        }
-        let _ = event;
-    });
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
 }

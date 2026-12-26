@@ -1,12 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
-import { AlertTriangle, CheckCircle2, Download, ExternalLink, Power, RefreshCw, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Download, ExternalLink, RefreshCw, ShieldCheck } from 'lucide-react';
 import { useUpdater } from '@/hooks/useUpdater';
 import {
-    getAutostartEnabled,
     getAutoUpdateEnabled,
     REPO_URL,
-    setAutostartEnabled,
     setAutoUpdateEnabled,
 } from '@/services/desktopUpdater';
 import { getErrorMessage } from '@/utils/errors';
@@ -17,8 +15,7 @@ type Props = {
 
 const DesktopUpdateCard: React.FC<Props> = ({ showToast }) => {
     const [autoUpdate, setAutoUpdate] = useState(true);
-    const [autostart, setAutostart] = useState(true);
-    const [savingPref, setSavingPref] = useState<'auto_update' | 'autostart' | null>(null);
+    const [savingAutoUpdate, setSavingAutoUpdate] = useState(false);
 
     const handleToast = useCallback((message: string) => {
         const lower = message.toLowerCase();
@@ -40,11 +37,9 @@ const DesktopUpdateCard: React.FC<Props> = ({ showToast }) => {
 
     useEffect(() => {
         void getAutoUpdateEnabled().then(setAutoUpdate).catch(() => {});
-        void getAutostartEnabled().then(setAutostart).catch(() => {});
 
-        const unlisten = listen<{ auto_update?: boolean; launch_at_startup?: boolean }>('settings-changed', (ev) => {
+        const unlisten = listen<{ auto_update?: boolean }>('settings-changed', (ev) => {
             if (typeof ev.payload?.auto_update === 'boolean') setAutoUpdate(ev.payload.auto_update);
-            if (typeof ev.payload?.launch_at_startup === 'boolean') setAutostart(ev.payload.launch_at_startup);
         });
         return () => {
             void unlisten.then((fn) => fn());
@@ -53,7 +48,7 @@ const DesktopUpdateCard: React.FC<Props> = ({ showToast }) => {
 
     const toggleAutoUpdate = async () => {
         const next = !autoUpdate;
-        setSavingPref('auto_update');
+        setSavingAutoUpdate(true);
         setAutoUpdate(next);
         try {
             await setAutoUpdateEnabled(next);
@@ -61,21 +56,7 @@ const DesktopUpdateCard: React.FC<Props> = ({ showToast }) => {
             setAutoUpdate(!next);
             showToast('error', getErrorMessage(err, 'Could not update auto-update setting.'));
         } finally {
-            setSavingPref(null);
-        }
-    };
-
-    const toggleAutostart = async () => {
-        const next = !autostart;
-        setSavingPref('autostart');
-        setAutostart(next);
-        try {
-            await setAutostartEnabled(next);
-        } catch (err) {
-            setAutostart(!next);
-            showToast('error', getErrorMessage(err, 'Could not update startup setting.'));
-        } finally {
-            setSavingPref(null);
+            setSavingAutoUpdate(false);
         }
     };
 
@@ -105,7 +86,7 @@ const DesktopUpdateCard: React.FC<Props> = ({ showToast }) => {
                         <Download size={14} />
                     </span>
                     <div>
-                        <h3 id="desktop-updates-title" className="font-display text-sm font-extrabold text-on-surface">Updates &amp; startup</h3>
+                        <h3 id="desktop-updates-title" className="font-display text-sm font-extrabold text-on-surface">Updates</h3>
                         <p className="text-[10px] text-on-surface-variant">Installed version v{appVersion}</p>
                     </div>
                 </div>
@@ -195,31 +176,11 @@ const DesktopUpdateCard: React.FC<Props> = ({ showToast }) => {
                             type="button"
                             role="switch"
                             aria-checked={autoUpdate}
-                            disabled={savingPref === 'auto_update'}
+                            disabled={savingAutoUpdate}
                             onClick={() => void toggleAutoUpdate()}
                             className={`no-fluid relative inline-flex h-6 w-11 shrink-0 rounded-full border transition-colors cursor-pointer disabled:opacity-60 ${autoUpdate ? 'bg-primary border-primary' : 'bg-on-surface/[0.12] border-on-surface/[0.16]'}`}
                         >
                             <span className={`pointer-events-none inline-block h-4 w-4 rounded-full bg-white shadow transform transition-transform mt-[3px] ${autoUpdate ? 'translate-x-[22px]' : 'translate-x-[3px]'}`} />
-                        </button>
-                    </label>
-
-                    <label className="flex items-center justify-between gap-4 pt-3 cursor-pointer">
-                        <div className="flex items-start gap-2.5">
-                            <Power size={14} className="mt-0.5 text-primary shrink-0" />
-                            <div>
-                                <p className="text-xs font-bold text-on-surface">Launch at login</p>
-                                <p className="text-[11px] text-on-surface-variant/75">Starts Semester minimized to the system tray with <code className="font-mono">--autostart</code> and checks for updates.</p>
-                            </div>
-                        </div>
-                        <button
-                            type="button"
-                            role="switch"
-                            aria-checked={autostart}
-                            disabled={savingPref === 'autostart'}
-                            onClick={() => void toggleAutostart()}
-                            className={`no-fluid relative inline-flex h-6 w-11 shrink-0 rounded-full border transition-colors cursor-pointer disabled:opacity-60 ${autostart ? 'bg-primary border-primary' : 'bg-on-surface/[0.12] border-on-surface/[0.16]'}`}
-                        >
-                            <span className={`pointer-events-none inline-block h-4 w-4 rounded-full bg-white shadow transform transition-transform mt-[3px] ${autostart ? 'translate-x-[22px]' : 'translate-x-[3px]'}`} />
                         </button>
                     </label>
 

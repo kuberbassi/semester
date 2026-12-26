@@ -221,9 +221,7 @@ pub async fn download_installer(
     let mut first_two = [0u8; 2];
     let mut header_seen: usize = 0;
     let mut last_emit = Instant::now();
-    let mut last_tray_bucket: i16 = -1;
 
-    crate::update_tray_download_progress(app, &info.latest_version, "downloading", 0);
     let _ = app.emit(
         "update-progress",
         UpdateProgress {
@@ -258,11 +256,6 @@ pub async fn download_installer(
             } else {
                 0
             };
-            let bucket = (pct / 10) as i16;
-            if bucket > last_tray_bucket {
-                last_tray_bucket = bucket;
-                crate::update_tray_download_progress(app, &info.latest_version, "downloading", pct);
-            }
             let _ = app.emit(
                 "update-progress",
                 UpdateProgress {
@@ -277,7 +270,6 @@ pub async fn download_installer(
     out.flush().map_err(|e| e.to_string())?;
     drop(out);
 
-    crate::update_tray_download_progress(app, &info.latest_version, "verifying", 98);
     let _ = app.emit(
         "update-progress",
         UpdateProgress {
@@ -306,7 +298,6 @@ pub async fn download_installer(
     }
     fs::rename(&part, &dest).map_err(|e| e.to_string())?;
 
-    crate::update_tray_download_progress(app, &info.latest_version, "launching", 100);
     let _ = app.emit(
         "update-progress",
         UpdateProgress {

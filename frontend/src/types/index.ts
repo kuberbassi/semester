@@ -252,7 +252,6 @@ export interface Preferences {
     warning_threshold?: number;
     notifications_enabled?: boolean;
     auto_update?: boolean;
-    launch_at_startup?: boolean;
 }
 
 export interface ReportsData {

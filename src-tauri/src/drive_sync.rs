@@ -96,6 +96,7 @@ pub struct DriveSyncManager {
     http: Client,
     dirty: AtomicBool,
     syncing: AtomicBool,
+    window_active: AtomicBool,
     notify: Notify,
     last_error: Mutex<Option<String>>,
 }
@@ -113,6 +114,7 @@ impl DriveSyncManager {
             http,
             dirty: AtomicBool::new(false),
             syncing: AtomicBool::new(false),
+            window_active: AtomicBool::new(true),
             notify: Notify::new(),
             last_error: Mutex::new(None),
         });
@@ -129,6 +131,12 @@ impl DriveSyncManager {
     pub fn mark_dirty(&self) {
         self.dirty.store(true, Ordering::SeqCst);
         self.notify.notify_one();
+    }
+
+    /// Pauses periodic background Drive pulls while the window is unfocused/idle.
+    /// Local edits still push immediately after debounce.
+    pub fn set_window_active(&self, active: bool) {
+        self.window_active.store(active, Ordering::Relaxed);
     }
 
     fn is_auto_sync_ready(&self) -> bool {
@@ -184,6 +192,8 @@ impl DriveSyncManager {
                 if !self.dirty.swap(false, Ordering::SeqCst) {
                     continue;
                 }
+            } else if !self.window_active.load(Ordering::Relaxed) {
+                continue;
             }
 
             if !self.is_auto_sync_ready() {

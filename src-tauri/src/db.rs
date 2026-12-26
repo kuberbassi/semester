@@ -219,7 +219,6 @@ fn sanitize_ui_preferences(raw: &Value) -> serde_json::Map<String, Value> {
         "compact_mode",
         "show_percentages",
         "auto_update",
-        "launch_at_startup",
     ];
     let mut clean = serde_json::Map::new();
     if let Some(obj) = raw.as_object() {
@@ -734,7 +733,7 @@ impl DesktopDb {
             PRAGMA secure_delete = ON;
             PRAGMA busy_timeout = 5000;
             PRAGMA temp_store = MEMORY;
-            PRAGMA cache_size = -16000;
+            PRAGMA cache_size = -4000;
 
             CREATE TABLE IF NOT EXISTS user_profile (
                 id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -1305,9 +1304,6 @@ impl DesktopDb {
         );
         prefs
             .entry("auto_update".to_string())
-            .or_insert_with(|| json!(true));
-        prefs
-            .entry("launch_at_startup".to_string())
             .or_insert_with(|| json!(true));
         Ok(Value::Object(prefs))
     }

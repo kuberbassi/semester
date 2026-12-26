@@ -26,9 +26,6 @@ export const getCachedUpdate = () => tauriInvoke<UpdateInfo | null>('get_cached_
 export const checkForUpdate = () => tauriInvoke<UpdateInfo>('check_for_update');
 export const downloadAndInstallUpdate = (info: UpdateInfo) =>
     tauriInvoke<void>('download_and_install_update', { info });
-export const getAutostartEnabled = () => tauriInvoke<boolean>('get_autostart_enabled');
-export const setAutostartEnabled = (enabled: boolean) =>
-    tauriInvoke<boolean>('set_autostart_enabled', { enabled });
 export const getAutoUpdateEnabled = () => tauriInvoke<boolean>('get_auto_update_enabled');
 export const setAutoUpdateEnabled = (enabled: boolean) =>
     tauriInvoke<boolean>('set_auto_update_enabled', { enabled });

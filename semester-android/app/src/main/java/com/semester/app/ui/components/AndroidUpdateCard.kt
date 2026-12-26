@@ -56,6 +56,7 @@ fun AndroidUpdateCard() {
     var downloadedApk by remember { mutableStateOf<File?>(null) }
     var checking by remember { mutableStateOf(false) }
     var downloading by remember { mutableStateOf(false) }
+    var lastCheckAtMs by remember { mutableStateOf(0L) }
     var message by remember { mutableStateOf("Checks GitHub Releases automatically on launch and every 6 hours.") }
     var checkFailed by remember { mutableStateOf(false) }
 
@@ -75,8 +76,11 @@ fun AndroidUpdateCard() {
         }
     }
 
-    suspend fun checkForUpdates() {
-        if (checking) return
+    suspend fun checkForUpdates(manual: Boolean = false) {
+        if (checking || downloading) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (manual && now - lastCheckAtMs < 2_500L) return
+        lastCheckAtMs = now
         checking = true
         checkFailed = false
         message = "Checking the official Semester release…"
@@ -135,7 +139,7 @@ fun AndroidUpdateCard() {
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Button(
-                onClick = { scope.launch { checkForUpdates() } },
+                onClick = { scope.launch { checkForUpdates(manual = true) } },
                 enabled = !checking && !downloading,
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
