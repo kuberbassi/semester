@@ -2,5 +2,6 @@
 2583a2a65201133067e8a51478efcc921796ce00362ac841e6a8ac099847a83a  Semester-3.2.2-windows-x64-setup.exe
 a6c36e5a98dfd06834f364973824032c52b5c8c809afa88a49f9d2fda725aed5  Semester-3.2.3-windows-x64-setup.exe
 7f30c22cc5bf735feea141f6f9f46b496b72763885aedd84b86512da388cda79  Semester-3.2.4-windows-x64-setup.exe
-a38364a8fc20a5762a51573515fe4a890347baecdc68f92bb0842813cccd0000  Semester-3.2.5-android-universal.apk
 f15babba7a6e65e80ef6b0b84808721cef064f1f707346d9b966340f3f27d109  Semester-3.2.5-windows-x64-setup.exe
+4068ce6b8169ad9216c895307adcc4d7d9028a5263d72bba38f5d88993fbd16f  Semester-3.2.6-android-universal.apk
+a0dfd0e1e183b08a266f5e496fcf4148d0e5c0563925c2b8c25cf78b997075d5  Semester-3.2.6-windows-x64-setup.exe
