@@ -90,7 +90,7 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
-            abiFilters += listOf("arm64-v8a", "x86_64")
+            abiFilters += listOf("arm64-v8a")
         }
 
         buildConfigField("String", "GOOGLE_OAUTH_CLIENT_ID", "\"${escapeBuildConfig(googleOAuthClientId)}\"")
@@ -121,7 +121,8 @@ android {
                 signingConfig = signingConfigs.getByName("release")
             }
             isDebuggable = false
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",

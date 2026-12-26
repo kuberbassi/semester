@@ -89,6 +89,10 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
       - name: Stamp release version
         env:
           RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
@@ -216,19 +220,25 @@ jobs:
       - name: Install Rust and Android targets
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android, x86_64-linux-android
+          targets: aarch64-linux-android
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: semester-core
 
       - name: Test unified Rust core
         run: cargo test --manifest-path semester-core/Cargo.toml
 
       - name: Install cargo-ndk
-        run: cargo install cargo-ndk --locked
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk
 
       - name: Build Rust core for Android and refresh bindings
         shell: bash
         run: |
           cd semester-core
-          cargo ndk -t arm64-v8a -t x86_64 -o ../semester-android/app/src/main/jniLibs build --release
+          cargo ndk -t arm64-v8a -o ../semester-android/app/src/main/jniLibs build --release
           cargo run --bin uniffi-bindgen -- generate --library ../semester-android/app/src/main/jniLibs/arm64-v8a/libsemester_core.so --language kotlin --out-dir ../semester-android/app/src/main/java
 
       - name: Set up Gradle
