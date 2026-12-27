@@ -281,6 +281,11 @@ jobs:
           path: semester-android/app/build/outputs/apk/release/Semester-${{ needs.prepare.outputs.version }}-android-universal.apk
           if-no-files-found: error
 
+      - name: Remove signing material
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/semester-release.jks"
+
   release:
     name: Publish GitHub release and commit version bump
     needs: [prepare, build-windows, build-android]
@@ -289,6 +294,8 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -307,13 +314,28 @@ jobs:
           path: release-assets
           merge-multiple: true
 
-      - name: Generate SHA-256 checksums
+      - name: Verify artifacts and generate SHA-256 checksums
         shell: bash
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
+          set -euo pipefail
           cd release-assets
+          WIN="Semester-${VERSION}-windows-x64-setup.exe"
+          APK="Semester-${VERSION}-android-universal.apk"
+          test -s "$WIN"
+          test -s "$APK"
+          test "$(od -An -tx1 -N2 "$WIN" | tr -d ' \n')" = "4d5a"
+          test "$(od -An -tx1 -N2 "$APK" | tr -d ' \n')" = "504b"
           ls -lh
           sha256sum Semester-* > checksums-sha256.txt
+          sha256sum -c checksums-sha256.txt
           cat checksums-sha256.txt
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: release-assets/*
 
       - name: Create tag and GitHub Release
         uses: softprops/action-gh-release@v2
@@ -341,4 +363,5 @@ jobs:
             exit 0
           fi
           git commit -m "chore(release): ${RELEASE_TAG} [skip ci]"
+          git pull --rebase origin main
           git push origin HEAD:main
