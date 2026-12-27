@@ -332,6 +332,11 @@ jobs:
           sha256sum -c checksums-sha256.txt
           cat checksums-sha256.txt
 
+      - name: Sign checksums with Ed25519 (optional)
+        env:
+          UPDATE_SIGNING_PRIVATE_KEY: ${{ secrets.UPDATE_SIGNING_PRIVATE_KEY }}
+        run: node scripts/release/sign-checksums.mjs release-assets/checksums-sha256.txt
+
       - name: Attest build provenance
         uses: actions/attest-build-provenance@v2
         with:
@@ -343,10 +348,7 @@ jobs:
           tag_name: ${{ needs.prepare.outputs.tag }}
           target_commitish: ${{ github.sha }}
           generate_release_notes: true
-          files: |
-            release-assets/Semester-${{ needs.prepare.outputs.version }}-windows-x64-setup.exe
-            release-assets/Semester-${{ needs.prepare.outputs.version }}-android-universal.apk
-            release-assets/checksums-sha256.txt
+          files: release-assets/*
 
       - name: Stamp and commit version files back to main
         shell: bash
