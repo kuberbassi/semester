@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -33,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.semester.app.BuildConfig
 import com.semester.app.ui.theme.LocalIsDarkTheme
@@ -133,46 +135,30 @@ fun AndroidUpdateCard() {
 
         Text(message, style = MaterialTheme.typography.bodySmall, color = if (checkFailed) SemesterColors.CriticalCrimson else MaterialTheme.colorScheme.onSurfaceVariant)
 
-        release?.notes?.takeIf { it.isNotBlank() }?.let { notes ->
-            Text(notes.take(400), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+        val cleanedNotes = remember(release?.notes) {
+            release?.notes?.let(::cleanReleaseNotes).orEmpty()
+        }
+        if (cleanedNotes.isNotBlank()) {
+            Text(
+                cleanedNotes.take(400),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 5,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Button(
-                onClick = { scope.launch { checkForUpdates(manual = true) } },
-                enabled = !checking && !downloading,
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-            ) {
-                Text(if (checking) "Checking…" else "Check now", color = MaterialTheme.colorScheme.onSurface)
-            }
-
-            OutlinedButton(
-                onClick = {
-                    runCatching {
-                        context.startActivity(
-                            Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/kuberbassi/semester"))
-                        )
-                    }.onFailure {
-                        checkFailed = true
-                        message = "Couldn’t open GitHub repository."
-                    }
-                },
-                shape = RoundedCornerShape(14.dp),
-            ) {
-                Text("GitHub", color = MaterialTheme.colorScheme.onSurface)
-            }
-
-            if (release != null && downloadedApk == null) {
+        val currentRelease = release
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (currentRelease != null && downloadedApk == null) {
                 Button(
                     onClick = {
-                        val candidate = release ?: return@Button
                         scope.launch {
                             downloading = true
                             checkFailed = false
                             message = "Downloading and verifying the signed APK…"
                             try {
-                                val apk = withContext(Dispatchers.IO) { manager.downloadAndVerify(candidate) }
+                                val apk = withContext(Dispatchers.IO) { manager.downloadAndVerify(currentRelease) }
                                 downloadedApk = apk
                                 installApk(apk)
                             } catch (error: Exception) {
@@ -186,9 +172,17 @@ fun AndroidUpdateCard() {
                     },
                     enabled = !checking && !downloading,
                     shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().height(44.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                 ) {
-                    Text("Download & install", color = MaterialTheme.colorScheme.onPrimary)
+                    Text(
+                        if (downloading) "Downloading…" else "Download & install",
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
 
@@ -207,9 +201,62 @@ fun AndroidUpdateCard() {
                         }
                     },
                     shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().height(44.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = SemesterColors.SafeEmerald),
                 ) {
-                    Text("Install update", color = if (isDark) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimary)
+                    Text(
+                        "Install update",
+                        color = if (isDark) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Button(
+                    onClick = { scope.launch { checkForUpdates(manual = true) } },
+                    enabled = !checking && !downloading,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f).height(44.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                ) {
+                    Text(
+                        if (checking) "Checking…" else "Check now",
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        val targetUrl = currentRelease?.releaseUrl?.takeIf { it.isNotBlank() }
+                            ?: "https://github.com/kuberbassi/semester"
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
+                        }.onFailure {
+                            checkFailed = true
+                            message = "Couldn’t open GitHub release page."
+                        }
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f).height(44.dp),
+                ) {
+                    Text(
+                        if (currentRelease != null) "Release notes" else "GitHub",
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }
@@ -284,4 +331,24 @@ fun AndroidUpdateCard() {
             }
         }
     }
+}
+
+private fun cleanReleaseNotes(raw: String): String {
+    return raw
+        .lineSequence()
+        .map { it.trim() }
+        .filterNot { line ->
+            line.startsWith("**Full Changelog**:", ignoreCase = true) ||
+                line.startsWith("Full Changelog:", ignoreCase = true) ||
+                line.matches(Regex("""^https://github\.com/\S+/compare/\S+$"""))
+        }
+        .map { line ->
+            line
+                .replace(Regex("""^#{1,6}\s*"""), "")
+                .replace("**", "")
+                .replace(Regex("""^[-*]\s+"""), "• ")
+                .trim()
+        }
+        .filter { it.isNotBlank() }
+        .joinToString("\n")
 }
