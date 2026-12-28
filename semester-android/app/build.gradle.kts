@@ -172,6 +172,9 @@ dependencies {
     // OkHttp (Live IPU Portal + Google Drive REST + BYOK AI)
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
+    // Pure-Java Ed25519 signature verifier for signed release manifests (supports minSdk 26+)
+    implementation("net.i2p.crypto:eddsa:0.3.0")
+
     // Google Play Services provides the familiar permissionless QR scanner UI; keep the local scanner as fallback.
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
 
@@ -182,6 +185,8 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:$cameraXVersion")
     implementation("androidx.camera:camera-view:$cameraXVersion")
     implementation("com.google.zxing:core:3.5.3")
+
+    testImplementation("junit:junit:4.13.2")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")

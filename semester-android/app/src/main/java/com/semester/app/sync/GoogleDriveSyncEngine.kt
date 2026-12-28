@@ -240,7 +240,11 @@ class GoogleDriveSyncEngine private constructor(
                     val code = params["code"]
                     val returnedState = params["state"].orEmpty()
 
-                    val ok = error.isNullOrBlank() && !code.isNullOrBlank() && returnedState == oauthState
+                    val stateOk = MessageDigest.isEqual(
+                        returnedState.toByteArray(Charsets.UTF_8),
+                        oauthState.toByteArray(Charsets.UTF_8),
+                    )
+                    val ok = error.isNullOrBlank() && !code.isNullOrBlank() && stateOk
                     val html = buildLoopbackHtml(ok)
                     val response = buildString {
                         append("HTTP/1.1 200 OK\r\n")

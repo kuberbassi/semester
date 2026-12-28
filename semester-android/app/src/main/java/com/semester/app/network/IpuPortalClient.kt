@@ -98,7 +98,9 @@ class IpuPortalClient(
 
         val captchaSrc = findCaptchaSrc(html)
             ?: throw IllegalStateException("Couldn't load CAPTCHA from IPU portal. Please try again later.")
-        val captchaUrl = resolveUrl(captchaSrc, IPU_LOGIN_URL)
+        val captchaUrl = resolveUrl(captchaSrc, IPU_LOGIN_URL).let {
+            if (it.startsWith("$IPU_BASE/")) it else "$IPU_BASE/web/CaptchaServlet"
+        }
 
         val imgReq = Request.Builder()
             .url(captchaUrl)
@@ -301,7 +303,8 @@ class IpuPortalClient(
         val m = Regex("""<form[^>]+action=["']([^"']+)["']""", RegexOption.IGNORE_CASE).find(html)
         val raw = m?.groupValues?.getOrNull(1)?.trim().orEmpty()
         if (raw.isEmpty()) return IPU_LOGIN_ACTION
-        return resolveUrl(raw, IPU_LOGIN_URL)
+        val resolved = resolveUrl(raw, IPU_LOGIN_URL)
+        return if (resolved.startsWith("$IPU_BASE/")) resolved else IPU_LOGIN_ACTION
     }
 
     private fun extractHiddenFields(html: String): Map<String, String> {

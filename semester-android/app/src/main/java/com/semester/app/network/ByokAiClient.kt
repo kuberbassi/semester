@@ -53,7 +53,7 @@ object ByokAiClient {
     }
 
     private fun askGemini(apiKey: String, systemPrompt: String, question: String): String {
-        val url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=$apiKey"
+        val url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent"
         val body = JSONObject().apply {
             put(
                 "system_instruction",
@@ -77,6 +77,7 @@ object ByokAiClient {
         }
         val req = Request.Builder()
             .url(url)
+            .header("x-goog-api-key", apiKey)
             .post(body.toString().toRequestBody(jsonMedia))
             .build()
         client.newCall(req).execute().use { resp ->

@@ -1,3 +1,6 @@
+use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
+use base64::Engine as _;
+use ring::signature::{UnparsedPublicKey, ED25519};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
@@ -9,6 +12,11 @@ use tauri::{AppHandle, Emitter};
 
 pub const REPO_URL: &str = "https://github.com/kuberbassi/semester";
 const LATEST_RELEASE_API: &str = "https://api.github.com/repos/kuberbassi/semester/releases/latest";
+const UPDATE_SIGNING_PUBLIC_KEY_B64: &str = include_str!("../../keys/update-signing.pub");
+/// RFC 8410 DER SPKI prefix for a 32-byte raw Ed25519 public key.
+const ED25519_SPKI_PREFIX: [u8; 12] = [
+    0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00,
+];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -21,6 +29,10 @@ pub struct UpdateInfo {
     pub asset_name: Option<String>,
     pub asset_size: u64,
     pub sha256_digest: Option<String>,
+    #[serde(default)]
+    pub checksums_url: Option<String>,
+    #[serde(default)]
+    pub checksums_sig_url: Option<String>,
     pub notes: String,
 }
 
@@ -139,6 +151,18 @@ pub async fn check_for_update(
         None => (None, None, 0, None),
     };
 
+    let find_asset_url = |target_name: &str| -> Option<String> {
+        assets.iter().find_map(|asset| {
+            let name = asset.get("name").and_then(|v| v.as_str())?;
+            if name.eq_ignore_ascii_case(target_name) {
+                let url = asset.get("browser_download_url").and_then(|v| v.as_str())?;
+                is_allowed_release_download_url(url).then(|| url.to_string())
+            } else {
+                None
+            }
+        })
+    };
+
     Ok(UpdateInfo {
         current_version: current_version.to_string(),
         latest_version: latest_version.clone(),
@@ -148,8 +172,95 @@ pub async fn check_for_update(
         asset_name,
         asset_size,
         sha256_digest,
+        checksums_url: find_asset_url("checksums-sha256.txt"),
+        checksums_sig_url: find_asset_url("checksums-sha256.txt.sig"),
         notes,
     })
+}
+
+fn verify_ed25519_signature(
+    manifest: &[u8],
+    sig_b64: &str,
+    spki_pub_b64: &str,
+) -> Result<(), String> {
+    let spki = BASE64_STANDARD
+        .decode(spki_pub_b64.trim())
+        .map_err(|_| "Embedded Ed25519 public key is invalid base64".to_string())?;
+    if spki.len() != 44 || spki[..12] != ED25519_SPKI_PREFIX {
+        return Err("Embedded Ed25519 public key has unexpected DER SPKI header".into());
+    }
+    let sig = BASE64_STANDARD
+        .decode(sig_b64.trim())
+        .map_err(|_| "Update manifest signature is invalid base64".to_string())?;
+    UnparsedPublicKey::new(&ED25519, &spki[12..])
+        .verify(manifest, &sig)
+        .map_err(|_| "Ed25519 signature verification failed for release checksums".into())
+}
+
+fn parse_checksum_for_asset(manifest: &str, asset_name: &str) -> Option<String> {
+    for line in manifest.lines() {
+        let mut parts = line.trim().split_whitespace();
+        let hash = parts.next()?;
+        let name = parts.next()?.trim_start_matches('*');
+        if name.eq_ignore_ascii_case(asset_name)
+            && hash.len() == 64
+            && hash.bytes().all(|b| b.is_ascii_hexdigit())
+        {
+            return Some(hash.to_ascii_lowercase());
+        }
+    }
+    None
+}
+
+async fn fetch_verified_manifest_hash(
+    client: &reqwest::Client,
+    checksums_url: &str,
+    sig_url: &str,
+    asset_name: &str,
+) -> Result<String, String> {
+    if !is_allowed_release_download_url(checksums_url)
+        || !is_allowed_release_download_url(sig_url)
+    {
+        return Err("Checksums URL points outside the official Semester repository".into());
+    }
+    let sums_res = client
+        .get(checksums_url)
+        .send()
+        .await
+        .map_err(|e| format!("Failed to fetch release checksums: {e}"))?;
+    if !is_allowed_release_download_url(sums_res.url().as_str()) {
+        return Err("Checksums download redirected to an untrusted host".into());
+    }
+    if !sums_res.status().is_success() {
+        return Err(format!("Checksums fetch returned HTTP {}", sums_res.status()));
+    }
+    let manifest_bytes = sums_res
+        .bytes()
+        .await
+        .map_err(|e| format!("Failed to read release checksums: {e}"))?;
+
+    let sig_res = client
+        .get(sig_url)
+        .send()
+        .await
+        .map_err(|e| format!("Failed to fetch checksum signature: {e}"))?;
+    if !is_allowed_release_download_url(sig_res.url().as_str()) {
+        return Err("Signature download redirected to an untrusted host".into());
+    }
+    if !sig_res.status().is_success() {
+        return Err(format!("Signature fetch returned HTTP {}", sig_res.status()));
+    }
+    let sig_text = sig_res
+        .text()
+        .await
+        .map_err(|e| format!("Failed to read checksum signature: {e}"))?;
+
+    verify_ed25519_signature(&manifest_bytes, &sig_text, UPDATE_SIGNING_PUBLIC_KEY_B64)?;
+
+    let manifest_text = std::str::from_utf8(&manifest_bytes)
+        .map_err(|_| "Release checksums manifest is not valid UTF-8".to_string())?;
+    parse_checksum_for_asset(manifest_text, asset_name)
+        .ok_or_else(|| format!("Signed manifest does not contain a checksum for {asset_name}"))
 }
 
 fn is_allowed_release_download_url(url: &str) -> bool {
@@ -201,17 +312,26 @@ pub async fn download_installer(
         .build()
         .map_err(|e| e.to_string())?;
 
+    let expected_sha256 = match (info.checksums_url.as_deref(), info.checksums_sig_url.as_deref()) {
+        (Some(sums_url), Some(sig_url)) => {
+            Some(fetch_verified_manifest_hash(&client, sums_url, sig_url, asset_name).await?)
+        }
+        _ => info.sha256_digest.clone(),
+    };
+    let expected_sha256 = expected_sha256.ok_or_else(|| {
+        "Release is missing both a signed checksum manifest and SHA-256 digest; refusing unverified install".to_string()
+    })?;
+
     let mut res = client
         .get(url)
         .send()
         .await
         .map_err(|e| format!("Installer download failed: {e}"))?;
-    if !res.status().is_success() {
-        return Err(format!("Installer download returned HTTP {}", res.status()));
-    }
-
     if !is_allowed_release_download_url(res.url().as_str()) {
         return Err("Installer download redirected outside allowed GitHub release hosts".into());
+    }
+    if !res.status().is_success() {
+        return Err(format!("Installer download returned HTTP {}", res.status()));
     }
 
     let total_bytes = res.content_length().unwrap_or(info.asset_size);
@@ -285,12 +405,10 @@ pub async fn download_installer(
         return Err("Downloaded file is not a valid Windows installer".into());
     }
 
-    if let Some(expected) = &info.sha256_digest {
-        let actual = hex::encode(hasher.finalize());
-        if !actual.eq_ignore_ascii_case(expected) {
-            let _ = fs::remove_file(&part);
-            return Err("Installer SHA-256 verification failed".into());
-        }
+    let actual = hex::encode(hasher.finalize());
+    if !actual.eq_ignore_ascii_case(&expected_sha256) {
+        let _ = fs::remove_file(&part);
+        return Err("Installer SHA-256 verification failed".into());
     }
 
     if dest.exists() {
@@ -435,5 +553,49 @@ mod tests {
         assert!(!is_allowed_release_download_url(
             "https://github.com/other/repo/releases/download/v3.2.1/Semester.exe"
         ));
+    }
+
+    #[test]
+    fn embedded_ed25519_public_key_has_valid_spki_header() {
+        let spki = BASE64_STANDARD
+            .decode(UPDATE_SIGNING_PUBLIC_KEY_B64.trim())
+            .unwrap();
+        assert_eq!(spki.len(), 44);
+        assert_eq!(&spki[..12], &ED25519_SPKI_PREFIX);
+    }
+
+    #[test]
+    fn ed25519_manifest_verification_accepts_valid_and_rejects_tampered() {
+        use ring::rand::SystemRandom;
+        use ring::signature::{Ed25519KeyPair, KeyPair};
+
+        let rng = SystemRandom::new();
+        let pkcs8 = Ed25519KeyPair::generate_pkcs8(&rng).unwrap();
+        let kp = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap();
+        let mut spki = Vec::with_capacity(44);
+        spki.extend_from_slice(&ED25519_SPKI_PREFIX);
+        spki.extend_from_slice(kp.public_key().as_ref());
+        let pub_b64 = BASE64_STANDARD.encode(&spki);
+
+        let manifest = b"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef  Semester-3.2.8-windows-x64-setup.exe\n";
+        let sig_b64 = BASE64_STANDARD.encode(kp.sign(manifest).as_ref());
+
+        assert!(verify_ed25519_signature(manifest, &sig_b64, &pub_b64).is_ok());
+        assert!(verify_ed25519_signature(b"tampered", &sig_b64, &pub_b64).is_err());
+        assert!(verify_ed25519_signature(manifest, "not-base64!!!", &pub_b64).is_err());
+        assert!(
+            verify_ed25519_signature(manifest, &sig_b64, UPDATE_SIGNING_PUBLIC_KEY_B64).is_err()
+        );
+    }
+
+    #[test]
+    fn parse_checksum_for_asset_matches_standard_and_binary_mode() {
+        let hash = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        let manifest = format!("{hash} *Semester-3.2.8-windows-x64-setup.exe\n");
+        assert_eq!(
+            parse_checksum_for_asset(&manifest, "Semester-3.2.8-windows-x64-setup.exe").as_deref(),
+            Some(hash)
+        );
+        assert!(parse_checksum_for_asset(&manifest, "Other.exe").is_none());
     }
 }
