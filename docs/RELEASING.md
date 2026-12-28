@@ -50,3 +50,10 @@ $signing['storePassword'] | gh secret set ANDROID_KEYSTORE_PASSWORD --repo kuber
 $signing['keyAlias'] | gh secret set ANDROID_KEY_ALIAS --repo kuberbassi/semester
 $signing['keyPassword'] | gh secret set ANDROID_KEY_PASSWORD --repo kuberbassi/semester
 ```
+
+
+## Ed25519 Checksum Signing Public Key
+Releases automatically sign `checksums-sha256.txt` → `checksums-sha256.txt.sig` using the repository's `UPDATE_SIGNING_PRIVATE_KEY` secret. Verify with:
+```sh
+node scripts/release/sign-checksums.mjs --verify checksums-sha256.txt checksums-sha256.txt.sig MCowBQYDK2VwAyEAimAJ8pMqOmExuQNUjeF1AIj7NJBqrvf3vjRpcJ795E4=
+```
