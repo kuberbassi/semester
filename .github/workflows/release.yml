@@ -3,7 +3,7 @@ name: Release
 on:
   push:
     branches:
-      - main
+      - release
     paths-ignore:
       - 'docs/**'
       - '**/*.md'
@@ -299,7 +299,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: main
           fetch-depth: 0
           fetch-tags: true
           token: ${{ secrets.GITHUB_TOKEN }}
@@ -351,14 +350,17 @@ jobs:
           files: release-assets/*
 
       - name: Stamp and commit version files back to main
+        if: github.ref == 'refs/heads/release'
         shell: bash
         env:
           RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
           RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
         run: |
-          node scripts/release/set-version.mjs "$RELEASE_VERSION"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin main
+          git checkout -B main origin/main
+          node scripts/release/set-version.mjs "$RELEASE_VERSION"
           git add -u
           if git diff --cached --quiet; then
             echo "No version file changes to commit."
