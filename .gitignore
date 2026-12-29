@@ -89,3 +89,9 @@ skills-lock.json
 Thumbs.db
 ehthumbs.db
 Desktop.ini
+
+# Local AI agent instructions & skills
+AGENTS.md
+AGENT.md
+CLAUDE.md
+.claude/
