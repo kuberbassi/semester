@@ -341,6 +341,17 @@ jobs:
         with:
           subject-path: release-assets/*
 
+      - name: Create and push tag
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag "$RELEASE_TAG" "$GITHUB_SHA"
+          git push origin "refs/tags/${RELEASE_TAG}"
+
       - name: Create tag and GitHub Release
         uses: softprops/action-gh-release@v2
         with:
