@@ -84,10 +84,11 @@ class GoogleDriveBackupWorker(
 ) : CoroutineWorker(appContext, workerParams) {
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        if (runAttemptCount >= 3) {
+        if (runAttemptCount >= MAX_RETRY_ATTEMPTS) {
             return@withContext Result.failure()
         }
 
+        var outcome: Result = Result.success()
         try {
             val repo = WorkspaceRepository.getInstance(applicationContext)
             val engine = GoogleDriveSyncEngine.getInstance(applicationContext)
@@ -108,17 +109,19 @@ class GoogleDriveBackupWorker(
                 if (res.isSuccess) {
                     Log.i(TAG, "Background sync complete: ${res.getOrNull()}")
                 } else {
-                    Log.w(TAG, "Background sync deferred: ${res.exceptionOrNull()?.message}")
+                    val err = res.exceptionOrNull()
+                    Log.w(TAG, "Background sync failed: ${err?.message}")
+                    outcome = classifyWorkerResult(err, runAttemptCount)
                 }
             }
 
             // Keep today's class schedule alerts in sync with the latest local timetable.
             ScheduleAlertManager.rescheduleToday(applicationContext)
 
-            Result.success()
+            outcome
         } catch (e: Exception) {
             Log.e(TAG, "Background worker failed: ${e.message}", e)
-            if (runAttemptCount < 2) Result.retry() else Result.failure()
+            classifyWorkerResult(e, runAttemptCount)
         }
     }
 
@@ -126,5 +129,14 @@ class GoogleDriveBackupWorker(
         private const val TAG = "SemesterBgSync"
         private const val CACHE_PREFS = "semester_bg_cache_prefs"
         private const val KEY_LAST_CACHE_HASH = "last_local_cache_hash"
+        internal const val MAX_RETRY_ATTEMPTS = 4
+
+        internal fun classifyWorkerResult(error: Throwable?, attempt: Int): Result = when {
+            error is SyncAuthException -> Result.failure()
+            attempt + 1 >= MAX_RETRY_ATTEMPTS -> Result.failure()
+            error is SyncRateLimitException -> Result.retry()
+            error is SyncRetryableException -> Result.retry()
+            else -> Result.retry()
+        }
     }
 }

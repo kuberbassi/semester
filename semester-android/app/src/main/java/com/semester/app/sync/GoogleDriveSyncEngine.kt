@@ -52,6 +52,11 @@ import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
+sealed class SyncFailureException(message: String, cause: Throwable? = null) : IOException(message, cause)
+class SyncAuthException(message: String, cause: Throwable? = null) : SyncFailureException(message, cause)
+class SyncRateLimitException(message: String, val retryAfterSec: Long = 0L, cause: Throwable? = null) : SyncFailureException(message, cause)
+class SyncRetryableException(message: String, cause: Throwable? = null) : SyncFailureException(message, cause)
+
 /**
  * Seamless 1-Click 2-Way Google Drive Sync Engine (exact Desktop wire & OAuth parity):
  * - Uses RFC 8252 localhost loopback OAuth2 PKCE (`http://127.0.0.1:<port>/oauth2/callback`)
@@ -448,7 +453,9 @@ class GoogleDriveSyncEngine private constructor(
             if (!forcePush) {
                 val waitSec = backoffRemainingSec()
                 if (waitSec > 0L) {
-                    return@withContext Result.success("Rate limit cooldown (${waitSec}s remaining)")
+                    return@withContext Result.failure(
+                        SyncRateLimitException("Rate limit cooldown (${waitSec}s remaining)", retryAfterSec = waitSec),
+                    )
                 }
             }
             val syncStartedAt = System.currentTimeMillis()
@@ -604,7 +611,16 @@ class GoogleDriveSyncEngine private constructor(
         val req = Request.Builder().url(GOOGLE_TOKEN_URL).post(formBuilder.build()).build()
         val json = executeWithRetry(req).use { resp ->
             val raw = resp.body?.string().orEmpty()
-            if (!resp.isSuccessful) throw IllegalStateException("Google session refresh failed. Please reconnect in Settings.")
+            if (!resp.isSuccessful) {
+                if (resp.code == 400 || resp.code == 401 || raw.contains("invalid_grant", ignoreCase = true)) {
+                    throw SyncAuthException("Google session refresh failed (${resp.code}). Please reconnect in Settings.")
+                }
+                if (resp.code == 403 || resp.code == 429) {
+                    val retry = resp.header("Retry-After")?.trim()?.toLongOrNull() ?: 0L
+                    throw SyncRateLimitException("Google rate limit reached (${resp.code}).", retryAfterSec = retry)
+                }
+                throw SyncRetryableException("Google session refresh temporarily unavailable (${resp.code}).")
+            }
             JSONObject(raw)
         }
         val nextAccess = json.optString("access_token")
@@ -640,58 +656,96 @@ class GoogleDriveSyncEngine private constructor(
         }
     }.getOrNull()
 
-    private fun listAppDataFiles(token: String, query: String): List<CloudBackupItem> {
+    internal fun listAppDataFiles(
+        token: String,
+        query: String,
+        baseUrl: String = DRIVE_FILES_URL,
+    ): List<CloudBackupItem> {
+        val results = mutableListOf<CloudBackupItem>()
+        var pageToken: String? = null
         val encodedQ = URLEncoder.encode(query, "UTF-8")
-        val url = "https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=$encodedQ&orderBy=modifiedTime%20desc&fields=files(id,name,modifiedTime,size)&pageSize=30"
-        val req = Request.Builder()
-            .url(url)
-            .header("Authorization", "Bearer $token")
-            .get()
-            .build()
-        val json = executeWithRetry(req).use { resp ->
-            val raw = resp.body?.string().orEmpty()
-            if (!resp.isSuccessful) throw IllegalStateException("Drive sync check failed (${resp.code}).")
-            JSONObject(raw)
-        }
-        val files = json.optJSONArray("files") ?: return emptyList()
-        return buildList {
-            for (i in 0 until files.length()) {
-                val f = files.optJSONObject(i) ?: continue
-                add(
-                    CloudBackupItem(
-                        fileId = f.optString("id"),
-                        name = f.optString("name"),
-                        modifiedTime = f.optString("modifiedTime"),
-                        sizeBytes = f.optString("size", "0").toLongOrNull() ?: 0L,
-                    ),
-                )
+        repeat(MAX_LIST_PAGES) {
+            val tokenParam = pageToken?.takeIf { it.isNotBlank() }?.let { "&pageToken=${URLEncoder.encode(it, "UTF-8")}" }.orEmpty()
+            val url = "$baseUrl?spaces=appDataFolder&q=$encodedQ&orderBy=modifiedTime%20desc&fields=nextPageToken,files(id,name,modifiedTime,size)&pageSize=100$tokenParam"
+            val req = Request.Builder()
+                .url(url)
+                .header("Authorization", "Bearer $token")
+                .get()
+                .build()
+            val json = executeWithRetry(req).use { resp ->
+                val raw = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) {
+                    throw classifyHttpError(resp.code, resp.header("Retry-After"), "Drive sync check failed (${resp.code}).")
+                }
+                JSONObject(raw)
             }
+            val files = json.optJSONArray("files")
+            if (files != null) {
+                for (i in 0 until files.length()) {
+                    val f = files.optJSONObject(i) ?: continue
+                    val id = f.optString("id")
+                    if (validateFileId(id)) {
+                        results.add(
+                            CloudBackupItem(
+                                fileId = id,
+                                name = f.optString("name"),
+                                modifiedTime = f.optString("modifiedTime"),
+                                sizeBytes = f.optString("size", "0").toLongOrNull() ?: 0L,
+                            ),
+                        )
+                    }
+                }
+            }
+            val next = json.optString("nextPageToken", "")
+            if (next.isBlank()) return results
+            pageToken = next
         }
+        throw SyncRetryableException("Drive file list exceeded maximum pagination limit ($MAX_LIST_PAGES pages).")
     }
 
-    private fun downloadFileText(token: String, fileId: String): String {
-        val url = "https://www.googleapis.com/drive/v3/files/$fileId?alt=media"
+    internal fun downloadFileText(
+        token: String,
+        fileId: String,
+        baseUrl: String = DRIVE_FILES_URL,
+    ): String {
+        if (!validateFileId(fileId)) throw SyncRetryableException("Invalid Google Drive file identifier.")
+        val url = "$baseUrl/$fileId?alt=media"
         val req = Request.Builder()
             .url(url)
             .header("Authorization", "Bearer $token")
             .get()
             .build()
         return executeWithRetry(req).use { resp ->
-            if (!resp.isSuccessful) throw IllegalStateException("Drive download failed (${resp.code})")
+            if (!resp.isSuccessful) {
+                throw classifyHttpError(resp.code, resp.header("Retry-After"), "Drive download failed (${resp.code}).")
+            }
             resp.body?.string().orEmpty()
         }
     }
 
-    private fun upsertDeviceFile(token: String, existingFileId: String?, filename: String, payloadJson: String): String {
+    internal fun upsertDeviceFile(
+        token: String,
+        existingFileId: String?,
+        filename: String,
+        payloadJson: String,
+        uploadBaseUrl: String = DRIVE_UPLOAD_URL,
+    ): String {
         val jsonMedia = "application/json; charset=utf-8".toMediaType()
         if (!existingFileId.isNullOrBlank()) {
+            if (!validateFileId(existingFileId)) throw SyncRetryableException("Invalid cached Google Drive file identifier.")
             val patchReq = Request.Builder()
-                .url("https://www.googleapis.com/upload/drive/v3/files/$existingFileId?uploadType=media")
+                .url("$uploadBaseUrl/$existingFileId?uploadType=media")
                 .header("Authorization", "Bearer $token")
                 .patch(payloadJson.toRequestBody(jsonMedia))
                 .build()
             executeWithRetry(patchReq).use { resp ->
-                if (resp.isSuccessful) return existingFileId
+                when {
+                    resp.isSuccessful -> return existingFileId
+                    // ONLY HTTP 404 means the cached file no longer exists remotely; recreate below.
+                    resp.code == 404 -> Unit
+                    // HTTP 401/403/429/5xx MUST NOT fall through to POST and create duplicate files!
+                    else -> throw classifyHttpError(resp.code, resp.header("Retry-After"), "Drive update failed (${resp.code}).")
+                }
             }
         }
         val meta = JSONObject()
@@ -704,14 +758,20 @@ class GoogleDriveSyncEngine private constructor(
             .addPart(payloadJson.toRequestBody(jsonMedia))
             .build()
         val createReq = Request.Builder()
-            .url("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id")
+            .url("$uploadBaseUrl?uploadType=multipart&fields=id")
             .header("Authorization", "Bearer $token")
             .post(multipart)
             .build()
         return executeWithRetry(createReq).use { resp ->
             val raw = resp.body?.string().orEmpty()
-            if (!resp.isSuccessful) throw IllegalStateException("Drive upload failed (${resp.code}).")
-            JSONObject(raw).optString("id")
+            if (!resp.isSuccessful) {
+                throw classifyHttpError(resp.code, resp.header("Retry-After"), "Drive upload failed (${resp.code}).")
+            }
+            val createdId = JSONObject(raw).optString("id")
+            if (!validateFileId(createdId)) {
+                throw SyncRetryableException("Drive upload returned an invalid file id.")
+            }
+            createdId
         }
     }
 
@@ -743,6 +803,27 @@ class GoogleDriveSyncEngine private constructor(
         private const val GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
         private const val GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
         private const val GOOGLE_USERINFO_URL = "https://www.googleapis.com/oauth2/v3/userinfo"
+        internal const val DRIVE_FILES_URL = "https://www.googleapis.com/drive/v3/files"
+        internal const val DRIVE_UPLOAD_URL = "https://www.googleapis.com/upload/drive/v3/files"
+        private const val MAX_LIST_PAGES = 10
+
+        internal fun validateFileId(raw: String): Boolean {
+            val trimmed = raw.trim()
+            if (trimmed.length < 8 || trimmed.length > 128) return false
+            return trimmed.all { it.isLetterOrDigit() || it == '-' || it == '_' }
+        }
+
+        internal fun classifyHttpError(code: Int, retryAfterHeader: String?, fallbackMessage: String): SyncFailureException {
+            val retryAfter = retryAfterHeader?.trim()?.toLongOrNull()?.coerceIn(5L, 1800L) ?: 0L
+            return when (code) {
+                401 -> SyncAuthException("Google Drive authorization expired (HTTP 401). Please reconnect in Settings.")
+                403, 429 -> SyncRateLimitException(
+                    "Google Drive rate limit reached (HTTP $code). Backing off automatically.",
+                    retryAfterSec = retryAfter,
+                )
+                else -> SyncRetryableException(fallbackMessage)
+            }
+        }
 
         private const val PREFS_NAME = "semester_drive_sync_prefs"
         private const val KEY_ACCESS_TOKEN = "access_token"
@@ -796,33 +877,28 @@ class GoogleDriveSyncEngine private constructor(
             """.trimIndent()
         }
 
-        internal fun isWorkspaceEmpty(payloadJson: String): Boolean = runCatching {
-            val root = JSONObject(payloadJson)
-            fun len(k: String): Int = root.optJSONArray(k)?.length() ?: 0
-            val hasSlots = run {
-                val tts = root.optJSONArray("timetables") ?: return@run false
-                var found = false
-                for (i in 0 until tts.length()) {
-                    val sched = tts.optJSONObject(i)?.optJSONObject("schedule") ?: continue
-                    val keys = sched.keys()
-                    while (keys.hasNext()) {
-                        val dayArr = sched.optJSONArray(keys.next())
-                        if (dayArr != null && dayArr.length() > 0) {
-                            found = true
-                            break
-                        }
-                    }
-                    if (found) break
-                }
-                found
+        internal fun isWorkspaceEmpty(payloadJson: String): Boolean {
+            // Pure-Kotlin parser helper so JVM unit tests work without Android org.json stubs
+            // while remaining accurate for serialized workspace snapshots.
+            val emptyKeys = listOf("subjects", "attendance_logs", "notes", "manual_courses", "semester_results")
+            for (key in emptyKeys) {
+                if (hasNonEmptyTopLevelArray(payloadJson, key)) return false
             }
-            len("subjects") == 0 &&
-                len("attendance_logs") == 0 &&
-                len("notes") == 0 &&
-                len("manual_courses") == 0 &&
-                len("semester_results") == 0 &&
-                !hasSlots
-        }.getOrDefault(false)
+            // Check timetable slots only if timetables array is non-empty
+            if (hasNonEmptyTopLevelArray(payloadJson, "timetables")) {
+                val hasSlot = Regex(""""(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun|monday|tuesday|wednesday|thursday|friday|saturday|sunday)"\s*:\s*\[\s*\{""", RegexOption.IGNORE_CASE)
+                    .containsMatchIn(payloadJson)
+                if (hasSlot) return false
+            }
+            return true
+        }
+
+        private fun hasNonEmptyTopLevelArray(json: String, key: String): Boolean {
+            val marker = Regex(""""${Regex.escape(key)}"\s*:\s*\[""").find(json) ?: return false
+            var idx = marker.range.last + 1
+            while (idx < json.length && json[idx].isWhitespace()) idx++
+            return idx < json.length && json[idx] != ']'
+        }
 
         private fun sanitizeDeviceId(raw: String): String {
             val clean = raw.filter { it.isLetterOrDigit() || it == '-' || it == '_' }.take(64)

@@ -98,11 +98,25 @@ Local SQLite is the primary workspace, and normal edits do not need Drive. Conne
 
 Drive access uses `drive.appdata` and separate per-device snapshot files inside the application's hidden `appDataFolder`. Content hashes and peer modification times avoid some redundant transfers. Rolling cloud backups provide recovery points; desktop additionally creates local safety snapshots before destructive operations. These mechanisms reduce risk but are not a substitute for keeping an independent export.
 
-### Conflict behavior and limits
+### Conflict behavior, retries, and limits
 
 The shared merge matches records by entity keys. For many competing records it chooses the later timestamp; an equal timestamp is resolved deterministically using canonical JSON. Note content and archive state are resolved separately. Timestamped tombstones propagate deletions and suppress older matching records. Profiles also preserve nonempty identity fields from the other snapshot where possible.
 
-This produces a deterministic merged snapshot for the supported merge rules, not preservation of every concurrent edit. Two offline edits to the same field can result in one winning; timestamp ordering depends on device clocks. Tombstones are pruned after 45 days by the sync clients, so a device returning after a long absence can carry stale state. Network errors, interrupted uploads, incomplete backup coverage, and concurrent changes can still require attention. Check the sync status and maintain exports for important data. See `semester-core/src/sync.rs` and the platform sync engines for entity-specific rules.
+This produces deterministic conflict resolution under the supported merge rules — it is **not** mathematically lossless for every concurrent edit. Two offline edits to the same field can result in one winning, and timestamp ordering depends on each device's local clock. Tombstones are pruned after 45 days by the sync clients, so a device returning after a long absence can carry stale state.
+
+Reliability and recovery behavior:
+- **Per-device files & safe updates**: Each device writes only its own `semester_device_<id>.json` file in `appDataFolder`. On `PATCH`, only HTTP `404` (cached file deleted remotely) triggers creating a replacement file. HTTP `401`, `403`, `429`, `5xx`, and network errors fail without creating duplicate device files.
+- **Metadata safety**: Failed uploads never advance `last_synced_hash` or `last_synced_at`. Rolling `semester_backup_*.json` snapshot timestamps advance only after a backup upload succeeds.
+- **Pagination & ID validation**: Drive file listings follow `nextPageToken` up to a bounded 10-page limit (`pageSize=100` / `50`). File identifiers are validated before constructing API URLs.
+- **Retry & backoff**: Desktop tracks an explicit `retry_at` deadline using bounded exponential backoff (`30s` to `30m`, respecting `Retry-After`). Failed edit-triggered syncs preserve `dirty=true` and wake when `retry_at` arrives without starving behind new edits or busy-looping. Android `GoogleDriveBackupWorker` returns `Result.failure()` for authentication errors (HTTP `401` / `invalid_grant`), `Result.retry()` (bounded to 4 attempts) for rate-limit and transient network/server failures, and leaves local SQLite data untouched regardless of cloud outcome.
+
+Remaining limitations:
+- Sync requires connectivity and valid Google OAuth authorization; there is no central sync server or push notification channel.
+- Device clock skew can affect last-write-wins ordering.
+- Large workspaces exceeding the 25 MB snapshot cap cannot upload.
+- Independent manual exports remain recommended for important academic records.
+
+See `semester-core/src/sync.rs`, `src-tauri/src/drive_sync.rs`, `semester-android/app/src/main/java/com/semester/app/sync/GoogleDriveSyncEngine.kt`, and `GoogleDriveBackupWorker.kt` for implementation details.
 
 ### Academic calculations
 

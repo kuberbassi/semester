@@ -28,11 +28,15 @@ const DEBOUNCE_MAX_SECS: u64 = 15;
 const ADAPTIVE_INTERVALS_SECS: [u64; 4] = [120, 300, 600, 900]; // 2m -> 5m -> 10m -> 15m idle
 const BACKOFF_STEPS_SECS: [u64; 6] = [30, 60, 120, 300, 900, 1800]; // 30s -> 30m cap
 const ROLLING_SNAPSHOT_INTERVAL_SECS: i64 = 1800; // 30 minutes
+const MAX_LIST_PAGES: usize = 10;
+const DEFAULT_DRIVE_FILES_URL: &str = "https://www.googleapis.com/drive/v3/files";
+const DEFAULT_DRIVE_UPLOAD_URL: &str = "https://www.googleapis.com/upload/drive/v3/files";
 
 #[derive(Debug, Default)]
 struct AdaptiveSyncPolicy {
     idle_step: usize,
     backoff_step: usize,
+    retry_at: Option<Instant>,
 }
 
 impl AdaptiveSyncPolicy {
@@ -42,6 +46,7 @@ impl AdaptiveSyncPolicy {
 
     fn record_success(&mut self, had_activity: bool) {
         self.backoff_step = 0;
+        self.retry_at = None;
         if had_activity {
             self.idle_step = 0;
         } else if self.idle_step + 1 < ADAPTIVE_INTERVALS_SECS.len() {
@@ -50,14 +55,31 @@ impl AdaptiveSyncPolicy {
     }
 
     fn record_failure(&mut self, retry_after_secs: Option<u64>) -> u64 {
+        self.record_failure_at(Instant::now(), retry_after_secs)
+    }
+
+    fn record_failure_at(&mut self, now: Instant, retry_after_secs: Option<u64>) -> u64 {
         let base = BACKOFF_STEPS_SECS[self.backoff_step.min(BACKOFF_STEPS_SECS.len() - 1)];
         if self.backoff_step + 1 < BACKOFF_STEPS_SECS.len() {
             self.backoff_step += 1;
         }
-        retry_after_secs
+        let wait = retry_after_secs
             .map(|s| s.clamp(5, 1800))
             .unwrap_or(base)
-            .max(base.min(1800))
+            .max(base.min(1800));
+        self.retry_at = Some(now + Duration::from_secs(wait));
+        wait
+    }
+
+    fn next_sleep_duration(&self, now: Instant) -> Duration {
+        if let Some(deadline) = self.retry_at {
+            return deadline.saturating_duration_since(now);
+        }
+        with_jitter(self.current_idle_secs())
+    }
+
+    fn is_in_backoff(&self, now: Instant) -> bool {
+        self.retry_at.is_some_and(|d| now < d)
     }
 
     fn next_interval_secs(&self) -> u64 {
@@ -180,6 +202,8 @@ fn bundled_desktop_client_secret() -> Option<&'static str> {
 pub struct DriveSyncManager {
     db: Arc<DesktopDb>,
     http: Client,
+    drive_files_url: String,
+    drive_upload_url: String,
     dirty: AtomicBool,
     syncing: AtomicBool,
     window_active: AtomicBool,
@@ -191,15 +215,34 @@ pub struct DriveSyncManager {
 
 impl DriveSyncManager {
     pub fn new(db: Arc<DesktopDb>) -> Arc<Self> {
+        let mgr = Self::with_endpoints(
+            db,
+            DEFAULT_DRIVE_FILES_URL.to_string(),
+            DEFAULT_DRIVE_UPLOAD_URL.to_string(),
+        );
+        let bg = Arc::clone(&mgr);
+        tauri::async_runtime::spawn(async move {
+            bg.background_loop().await;
+        });
+        mgr
+    }
+
+    fn with_endpoints(
+        db: Arc<DesktopDb>,
+        drive_files_url: String,
+        drive_upload_url: String,
+    ) -> Arc<Self> {
         let http = Client::builder()
             .timeout(Duration::from_secs(25))
             .connect_timeout(Duration::from_secs(10))
             .build()
             .expect("Failed to construct Drive HTTP client");
 
-        let mgr = Arc::new(Self {
+        Arc::new(Self {
             db,
             http,
+            drive_files_url,
+            drive_upload_url,
             dirty: AtomicBool::new(false),
             syncing: AtomicBool::new(false),
             window_active: AtomicBool::new(true),
@@ -207,14 +250,7 @@ impl DriveSyncManager {
             last_error: Mutex::new(None),
             policy: Mutex::new(AdaptiveSyncPolicy::default()),
             metrics: SyncMetrics::default(),
-        });
-
-        let bg = Arc::clone(&mgr);
-        tauri::async_runtime::spawn(async move {
-            bg.background_loop().await;
-        });
-
-        mgr
+        })
     }
 
     /// Marks local state as modified and wakes the debounced background 2-way sync worker.
@@ -272,14 +308,18 @@ impl DriveSyncManager {
         }
 
         loop {
-            let base_secs = {
+            let now = Instant::now();
+            let (sleep_for, in_backoff, poll_secs) = {
                 let p = self.policy.lock().await;
-                p.next_interval_secs()
+                (
+                    p.next_sleep_duration(now),
+                    p.is_in_backoff(now),
+                    p.next_interval_secs(),
+                )
             };
             self.metrics
                 .current_poll_secs
-                .store(base_secs, Ordering::Relaxed);
-            let sleep_for = with_jitter(base_secs);
+                .store(poll_secs, Ordering::Relaxed);
 
             let woken_by_edit = tokio::select! {
                 _ = self.notify.notified() => true,
@@ -287,6 +327,11 @@ impl DriveSyncManager {
             };
 
             if woken_by_edit {
+                // While waiting for a scheduled backoff retry deadline, preserve dirty=true
+                // and let the retry deadline fire instead of hammering Drive on every edit.
+                if in_backoff && self.policy.lock().await.is_in_backoff(Instant::now()) {
+                    continue;
+                }
                 // Smart coalescing debounce: wait until 3s of quiet, or max 15s elapsed
                 let start = Instant::now();
                 loop {
@@ -301,21 +346,26 @@ impl DriveSyncManager {
                         }
                     }
                 }
-                if !self.dirty.swap(false, Ordering::SeqCst) {
+                if !self.dirty.load(Ordering::SeqCst) {
                     continue;
                 }
-            } else if !self.window_active.load(Ordering::Relaxed) {
-                continue;
+            } else {
+                // Retry deadline or periodic poll elapsed.
+                let has_dirty = self.dirty.load(Ordering::SeqCst);
+                if !has_dirty && !self.window_active.load(Ordering::Relaxed) {
+                    continue;
+                }
             }
 
             if !self.is_auto_sync_ready() {
                 continue;
             }
 
+            let consumed_dirty = self.dirty.swap(false, Ordering::SeqCst);
             match self.sync_two_way(false).await {
                 Ok(res) => {
                     *self.last_error.lock().await = None;
-                    let active = woken_by_edit || res["merged"] == true || res["uploaded"] == true;
+                    let active = consumed_dirty || res["merged"] == true || res["uploaded"] == true;
                     let mut p = self.policy.lock().await;
                     p.record_success(active);
                     self.metrics
@@ -325,14 +375,14 @@ impl DriveSyncManager {
                 Err(err) => {
                     *self.last_error.lock().await = Some(err.clone());
                     let mut p = self.policy.lock().await;
-                    let wait = if is_rate_limited_err(&err) && p.backoff_step > 0 {
+                    let wait = if is_rate_limited_err(&err) && p.backoff_step > 0 && p.retry_at.is_some() {
                         p.next_interval_secs()
                     } else {
                         p.record_failure(None)
                     };
                     self.metrics.current_poll_secs.store(wait, Ordering::Relaxed);
-                    if woken_by_edit {
-                        // Re-mark dirty so a future edit or reconnect retries cleanly
+                    if consumed_dirty {
+                        // Keep dirty=true so the scheduled retry deadline wakes and uploads.
                         self.dirty.store(true, Ordering::SeqCst);
                     }
                 }
@@ -739,48 +789,85 @@ impl DriveSyncManager {
         result
     }
 
-    async fn list_device_files(&self, access_token: &str) -> Result<Vec<Value>, String> {
-        self.metrics.list_requests.fetch_add(1, Ordering::Relaxed);
-        let resp = self
-            .http
-            .get("https://www.googleapis.com/drive/v3/files")
-            .bearer_auth(access_token)
-            .query(&[
-                ("spaces", "appDataFolder"),
-                ("q", DRIVE_DEVICE_QUERY),
-                ("orderBy", "modifiedTime desc"),
-                ("fields", "files(id, name, modifiedTime, size)"),
-                ("pageSize", "30"),
-            ])
-            .send()
-            .await
-            .map_err(|e| format!("Failed listing Drive sync devices: {}", e))?;
-        let status = resp.status();
-        let retry_after = parse_retry_after(resp.headers());
-        let body: Value = resp.json().await.map_err(|e| e.to_string())?;
-        if !status.is_success() {
-            if status.as_u16() == 403 || status.as_u16() == 429 {
-                self.metrics
-                    .rate_limited_count
-                    .fetch_add(1, Ordering::Relaxed);
-                if let Some(secs) = retry_after {
-                    self.policy.lock().await.record_failure(Some(secs));
-                }
-                return Err(format!(
-                    "Google Drive rate limit reached (HTTP {}). Backing off automatically.",
-                    status.as_u16()
-                ));
+    async fn list_files_paginated(
+        &self,
+        access_token: &str,
+        query: &str,
+        order_by: &str,
+        fields: &str,
+        page_size: &str,
+        context: &str,
+    ) -> Result<Vec<Value>, String> {
+        let mut all_files = Vec::new();
+        let mut page_token: Option<String> = None;
+        for _page in 0..MAX_LIST_PAGES {
+            self.metrics.list_requests.fetch_add(1, Ordering::Relaxed);
+            let field_spec = format!("nextPageToken,files({fields})");
+            let mut req = self
+                .http
+                .get(&self.drive_files_url)
+                .bearer_auth(access_token)
+                .query(&[
+                    ("spaces", "appDataFolder"),
+                    ("q", query),
+                    ("orderBy", order_by),
+                    ("fields", field_spec.as_str()),
+                    ("pageSize", page_size),
+                ]);
+            if let Some(ref tok) = page_token {
+                req = req.query(&[("pageToken", tok.as_str())]);
             }
-            return Err(format!(
-                "Google Drive returned HTTP {} while checking peer devices.",
-                status.as_u16()
-            ));
+            let resp = req
+                .send()
+                .await
+                .map_err(|e| format!("Failed {context}: {e}"))?;
+            let status = resp.status();
+            let retry_after = parse_retry_after(resp.headers());
+            let body: Value = resp
+                .json()
+                .await
+                .map_err(|e| format!("Invalid Drive response while {context}: {e}"))?;
+            if !status.is_success() {
+                let code = status.as_u16();
+                if code == 401 {
+                    return Err("Google Drive authorization expired (HTTP 401). Please reconnect in Settings.".to_string());
+                }
+                if code == 403 || code == 429 {
+                    self.metrics
+                        .rate_limited_count
+                        .fetch_add(1, Ordering::Relaxed);
+                    self.policy.lock().await.record_failure(retry_after);
+                    return Err(format!(
+                        "Google Drive rate limit reached (HTTP {code}). Backing off automatically."
+                    ));
+                }
+                return Err(format!("Google Drive returned HTTP {code} while {context}."));
+            }
+            if let Some(files) = body.get("files").and_then(|v| v.as_array()) {
+                all_files.extend(files.iter().cloned());
+            }
+            match body
+                .get("nextPageToken")
+                .and_then(|v| v.as_str())
+                .filter(|s| !s.is_empty())
+            {
+                Some(tok) => page_token = Some(tok.to_string()),
+                None => return Ok(all_files),
+            }
         }
-        Ok(body
-            .get("files")
-            .and_then(|v| v.as_array())
-            .cloned()
-            .unwrap_or_default())
+        Err(format!("Google Drive file listing exceeded maximum pagination limit ({MAX_LIST_PAGES} pages)."))
+    }
+
+    async fn list_device_files(&self, access_token: &str) -> Result<Vec<Value>, String> {
+        self.list_files_paginated(
+            access_token,
+            DRIVE_DEVICE_QUERY,
+            "modifiedTime desc",
+            "id,name,modifiedTime,size",
+            "100",
+            "checking peer devices",
+        )
+        .await
     }
 
     async fn download_json_with_token(
@@ -792,10 +879,7 @@ impl DriveSyncManager {
         self.metrics.read_requests.fetch_add(1, Ordering::Relaxed);
         let resp = self
             .http
-            .get(format!(
-                "https://www.googleapis.com/drive/v3/files/{}",
-                safe_id
-            ))
+            .get(format!("{}/{}", self.drive_files_url, safe_id))
             .bearer_auth(access_token)
             .query(&[("alt", "media")])
             .send()
@@ -853,7 +937,7 @@ impl DriveSyncManager {
         self.metrics.write_requests.fetch_add(1, Ordering::Relaxed);
         let resp = self
             .http
-            .post("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart")
+            .post(format!("{}?uploadType=multipart&fields=id", self.drive_upload_url))
             .bearer_auth(access_token)
             .header(
                 "Content-Type",
@@ -863,12 +947,35 @@ impl DriveSyncManager {
             .send()
             .await
             .map_err(|e| format!("Drive upload failed: {}", e))?;
-        let res_json: Value = resp.json().await.map_err(|e| e.to_string())?;
-        res_json
+        let status = resp.status();
+        let retry_after = parse_retry_after(resp.headers());
+        let res_json: Value = resp
+            .json()
+            .await
+            .map_err(|e| format!("Invalid Drive upload response: {e}"))?;
+        if !status.is_success() {
+            let code = status.as_u16();
+            if code == 401 {
+                return Err("Google Drive authorization expired (HTTP 401). Please reconnect in Settings.".to_string());
+            }
+            if code == 403 || code == 429 {
+                self.metrics
+                    .rate_limited_count
+                    .fetch_add(1, Ordering::Relaxed);
+                self.policy.lock().await.record_failure(retry_after);
+                return Err(format!(
+                    "Google Drive rate limit reached (HTTP {code}). Backing off automatically."
+                ));
+            }
+            return Err(format!(
+                "Google Drive returned HTTP {code} while uploading snapshot."
+            ));
+        }
+        let created_id = res_json
             .get("id")
             .and_then(|v| v.as_str())
-            .ok_or_else(|| format!("Google Drive upload error: {}", res_json))
-            .map(str::to_string)
+            .ok_or_else(|| format!("Google Drive upload response missing file id: {res_json}"))?;
+        validate_drive_file_id(created_id).map(str::to_string)
     }
 
     async fn patch_media_file(
@@ -881,23 +988,34 @@ impl DriveSyncManager {
         self.metrics.write_requests.fetch_add(1, Ordering::Relaxed);
         let resp = self
             .http
-            .patch(format!(
-                "https://www.googleapis.com/upload/drive/v3/files/{}?uploadType=media",
-                safe_id
-            ))
+            .patch(format!("{}/{}?uploadType=media", self.drive_upload_url, safe_id))
             .bearer_auth(access_token)
             .header("Content-Type", "application/json; charset=UTF-8")
             .body(content.to_string())
             .send()
             .await
             .map_err(|e| format!("Drive PATCH failed: {}", e))?;
-        if resp.status().as_u16() == 404 {
+        let status = resp.status();
+        let code = status.as_u16();
+        if code == 404 {
             return Ok(false);
         }
-        if !resp.status().is_success() {
+        if !status.is_success() {
+            let retry_after = parse_retry_after(resp.headers());
+            if code == 401 {
+                return Err("Google Drive authorization expired (HTTP 401). Please reconnect in Settings.".to_string());
+            }
+            if code == 403 || code == 429 {
+                self.metrics
+                    .rate_limited_count
+                    .fetch_add(1, Ordering::Relaxed);
+                self.policy.lock().await.record_failure(retry_after);
+                return Err(format!(
+                    "Google Drive rate limit reached (HTTP {code}). Backing off automatically."
+                ));
+            }
             return Err(format!(
-                "Google Drive returned HTTP {} while updating device state.",
-                resp.status().as_u16()
+                "Google Drive returned HTTP {code} while updating device state."
             ));
         }
         Ok(true)
@@ -1132,33 +1250,25 @@ impl DriveSyncManager {
     }
 
     async fn prune_old_backups(&self, access_token: &str) -> Result<(), String> {
-        let resp = self
-            .http
-            .get("https://www.googleapis.com/drive/v3/files")
-            .bearer_auth(access_token)
-            .query(&[
-                ("spaces", "appDataFolder"),
-                ("q", DRIVE_BACKUP_QUERY),
-                ("orderBy", "createdTime desc"),
-                ("fields", "files(id)"),
-                ("pageSize", "20"),
-            ])
-            .send()
-            .await
-            .map_err(|e| e.to_string())?;
-
-        let body: Value = resp.json().await.map_err(|e| e.to_string())?;
-        if let Some(files) = body.get("files").and_then(|v| v.as_array()) {
-            for f in files.iter().skip(5) {
-                if let Some(raw_fid) = f.get("id").and_then(|v| v.as_str()) {
-                    if let Ok(fid) = validate_drive_file_id(raw_fid) {
-                        let _ = self
-                            .http
-                            .delete(format!("https://www.googleapis.com/drive/v3/files/{}", fid))
-                            .bearer_auth(access_token)
-                            .send()
-                            .await;
-                    }
+        let files = self
+            .list_files_paginated(
+                access_token,
+                DRIVE_BACKUP_QUERY,
+                "createdTime desc",
+                "id",
+                "50",
+                "listing backups for pruning",
+            )
+            .await?;
+        for f in files.iter().skip(5) {
+            if let Some(raw_fid) = f.get("id").and_then(|v| v.as_str()) {
+                if let Ok(fid) = validate_drive_file_id(raw_fid) {
+                    let _ = self
+                        .http
+                        .delete(format!("{}/{}", self.drive_files_url, fid))
+                        .bearer_auth(access_token)
+                        .send()
+                        .await;
                 }
             }
         }
@@ -1167,28 +1277,16 @@ impl DriveSyncManager {
 
     pub async fn list_backups(&self) -> Result<Vec<Value>, String> {
         let access_token = self.get_valid_access_token().await?;
-        let resp = self
-            .http
-            .get("https://www.googleapis.com/drive/v3/files")
-            .bearer_auth(&access_token)
-            .query(&[
-                ("spaces", "appDataFolder"),
-                ("q", DRIVE_BACKUP_QUERY),
-                ("orderBy", "createdTime desc"),
-                ("fields", "files(id, name, createdTime, size)"),
-                ("pageSize", "20"),
-            ])
-            .send()
-            .await
-            .map_err(|e| format!("Failed listing Drive backups: {}", e))?;
-
-        let body: Value = resp.json().await.map_err(|e| e.to_string())?;
-        let files = body
-            .get("files")
-            .and_then(|v| v.as_array())
-            .cloned()
-            .unwrap_or_default();
-
+        let files = self
+            .list_files_paginated(
+                &access_token,
+                DRIVE_BACKUP_QUERY,
+                "createdTime desc",
+                "id,name,createdTime,size",
+                "50",
+                "listing Drive backups",
+            )
+            .await?;
         Ok(files
             .into_iter()
             .map(|f| {
@@ -1343,5 +1441,135 @@ mod tests {
         headers.insert(reqwest::header::RETRY_AFTER, "45".parse().unwrap());
         assert_eq!(parse_retry_after(&headers), Some(45));
         assert!(is_rate_limited_err("Google Drive rate limit reached (HTTP 429)."));
+    }
+
+    #[test]
+    fn test_retry_deadline_not_starved_by_edits_during_backoff() {
+        let t0 = Instant::now();
+        let mut p = AdaptiveSyncPolicy::default();
+        let wait = p.record_failure_at(t0, Some(60));
+        assert_eq!(wait, 60);
+        assert!(p.is_in_backoff(t0 + Duration::from_secs(10)));
+        assert!(p.next_sleep_duration(t0 + Duration::from_secs(45)) <= Duration::from_secs(15));
+        assert!(!p.is_in_backoff(t0 + Duration::from_secs(60)));
+        assert_eq!(p.next_sleep_duration(t0 + Duration::from_secs(60)), Duration::ZERO);
+    }
+
+    async fn spawn_mock_drive<F>(handler: F) -> String
+    where
+        F: Fn(&str, &str) -> (u16, String, Vec<(&'static str, &'static str)>) + Send + Sync + 'static,
+    {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let handler = Arc::new(handler);
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut stream, _)) = listener.accept().await else { break };
+                let handler = Arc::clone(&handler);
+                tokio::spawn(async move {
+                    let mut buf = vec![0u8; 65536];
+                    let n = stream.read(&mut buf).await.unwrap_or(0);
+                    if n == 0 { return; }
+                    let req = String::from_utf8_lossy(&buf[..n]);
+                    let first = req.lines().next().unwrap_or("");
+                    let mut parts = first.split_whitespace();
+                    let method = parts.next().unwrap_or("");
+                    let path = parts.next().unwrap_or("");
+                    let (status, body, extra) = handler(method, path);
+                    let mut resp = format!(
+                        "HTTP/1.1 {status} OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n",
+                        body.len()
+                    );
+                    for (k, v) in extra {
+                        resp.push_str(&format!("{k}: {v}\r\n"));
+                    }
+                    resp.push_str("\r\n");
+                    resp.push_str(&body);
+                    let _ = stream.write_all(resp.as_bytes()).await;
+                });
+            }
+        });
+        format!("http://{addr}")
+    }
+
+    fn temp_desktop_db(label: &str) -> (Arc<DesktopDb>, std::path::PathBuf) {
+        let dir = std::env::temp_dir().join(format!("semester-drive-test-{label}-{}", chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = Arc::new(DesktopDb::open(dir.join("test.db")).unwrap());
+        db.set_secret("google_access_token", "fake-access-token").unwrap();
+        db.set_meta("google_token_expires_at", &(Utc::now().timestamp() + 3600).to_string()).unwrap();
+        db.set_meta("device_id", "desktop-test-1").unwrap();
+        (db, dir)
+    }
+
+    #[tokio::test]
+    async fn test_pagination_over_multiple_pages() {
+        let (db, dir) = temp_desktop_db("pages");
+        let base = spawn_mock_drive(|method, path| {
+            assert_eq!(method, "GET");
+            if path.contains("pageToken=page2") {
+                (200, json!({"files":[{"id":"file_page2_12345","name":"semester_device_b.json","modifiedTime":"2026-01-02T00:00:00Z"}]}).to_string(), vec![])
+            } else {
+                (200, json!({"nextPageToken":"page2","files":[{"id":"file_page1_12345","name":"semester_device_a.json","modifiedTime":"2026-01-01T00:00:00Z"}]}).to_string(), vec![])
+            }
+        }).await;
+        let mgr = DriveSyncManager::with_endpoints(db, format!("{base}/files"), format!("{base}/upload"));
+        let files = mgr.list_device_files("tok").await.unwrap();
+        assert_eq!(files.len(), 2);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn test_patch_404_vs_429_and_hash_preservation() {
+        let (db, dir) = temp_desktop_db("patch429");
+        db.add_subject(&json!({"name":"Algorithms","code":"CS201","semester":3,"credits":4})).unwrap();
+        db.set_meta("drive_device_file_id", "existing_file_12345").unwrap();
+
+        let posts_429 = Arc::new(AtomicU64::new(0));
+        let posts_c = Arc::clone(&posts_429);
+        let base429 = spawn_mock_drive(move |method, path| {
+            if method == "GET" && path.starts_with("/files") {
+                (200, json!({"files":[{"id":"existing_file_12345","name":"semester_device_desktop-test-1.json","modifiedTime":"2026-01-01T00:00:00Z"}]}).to_string(), vec![])
+            } else if method == "PATCH" {
+                (429, json!({"error":"rate_limit"}).to_string(), vec![("Retry-After", "90")])
+            } else if method == "POST" {
+                posts_c.fetch_add(1, Ordering::SeqCst);
+                (200, json!({"id":"duplicate_file_12345"}).to_string(), vec![])
+            } else {
+                (404, "{}".into(), vec![])
+            }
+        }).await;
+        let mgr = DriveSyncManager::with_endpoints(Arc::clone(&db), format!("{base429}/files"), format!("{base429}/upload"));
+        let err = mgr.sync_two_way(false).await.unwrap_err();
+        assert!(err.contains("429"));
+        assert_eq!(posts_429.load(Ordering::SeqCst), 0);
+        assert!(db.get_meta("last_synced_hash").unwrap().is_none());
+        assert!(mgr.policy.lock().await.is_in_backoff(Instant::now()));
+
+        // HTTP 404 during PATCH should return Ok(false) so caller recreates replacement cleanly.
+        let base404 = spawn_mock_drive(|method, _path| {
+            if method == "PATCH" {
+                (404, json!({"error":"not_found"}).to_string(), vec![])
+            } else {
+                (200, json!({"id":"recreated_file_12345"}).to_string(), vec![])
+            }
+        }).await;
+        let mgr2 = DriveSyncManager::with_endpoints(db, format!("{base404}/files"), format!("{base404}/upload"));
+        assert_eq!(mgr2.patch_media_file("tok", "existing_file_12345", "{}").await.unwrap(), false);
+        let created = mgr2.upload_multipart_file("tok", "semester_device_desktop-test-1.json", "{}").await.unwrap();
+        assert_eq!(created, "recreated_file_12345");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn test_upload_multipart_rejects_error_status() {
+        let (db, dir) = temp_desktop_db("uploaderr");
+        let base = spawn_mock_drive(|_m, _p| {
+            (500, json!({"error":"server_error"}).to_string(), vec![])
+        }).await;
+        let mgr = DriveSyncManager::with_endpoints(db, format!("{base}/files"), format!("{base}/upload"));
+        let err = mgr.upload_multipart_file("tok", "test.json", "{}").await.unwrap_err();
+        assert!(err.contains("500"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
