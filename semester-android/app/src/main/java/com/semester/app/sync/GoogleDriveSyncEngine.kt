@@ -121,7 +121,13 @@ class GoogleDriveSyncEngine private constructor(
                 throw IOException("No internet connection. Check Wi-Fi or mobile data and try again.")
             }
             try {
-                return http.newCall(request).execute()
+                val resp = http.newCall(request).execute()
+                if (resp.code == 429 || resp.code == 403) {
+                    val retryHeader = resp.header("Retry-After")?.trim()?.toLongOrNull()
+                    recordRateLimitBackoff(retryHeader)
+                    return resp
+                }
+                return resp
             } catch (e: IOException) {
                 val isTransient = e is UnknownHostException || e is SocketTimeoutException || e is ConnectException
                 lastError = e
@@ -138,6 +144,30 @@ class GoogleDriveSyncEngine private constructor(
             )
         }
         throw err ?: IOException("Network request failed. Please try again.")
+    }
+
+    private fun recordRateLimitBackoff(retryAfterSec: Long?) {
+        val streak = (prefs.getInt(KEY_BACKOFF_STREAK, 0) + 1).coerceAtMost(6)
+        val steps = longArrayOf(30L, 60L, 120L, 300L, 900L, 1800L)
+        val baseSec = steps[(streak - 1).coerceIn(0, steps.lastIndex)]
+        val waitSec = maxOf(baseSec, (retryAfterSec ?: 0L).coerceIn(0L, 1800L))
+        val jitteredMs = (waitSec * 1000.0 * (0.85 + SecureRandom().nextDouble() * 0.30)).toLong()
+        prefs.edit()
+            .putInt(KEY_BACKOFF_STREAK, streak)
+            .putLong(KEY_BACKOFF_UNTIL_MS, System.currentTimeMillis() + jitteredMs)
+            .putLong(KEY_RATE_LIMITED_COUNT, prefs.getLong(KEY_RATE_LIMITED_COUNT, 0L) + 1L)
+            .apply()
+    }
+
+    private fun clearRateLimitBackoff() {
+        if (prefs.getInt(KEY_BACKOFF_STREAK, 0) != 0 || prefs.getLong(KEY_BACKOFF_UNTIL_MS, 0L) != 0L) {
+            prefs.edit().remove(KEY_BACKOFF_STREAK).remove(KEY_BACKOFF_UNTIL_MS).apply()
+        }
+    }
+
+    private fun backoffRemainingSec(): Long {
+        val until = prefs.getLong(KEY_BACKOFF_UNTIL_MS, 0L)
+        return ((until - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L)
     }
 
     private val _state = MutableStateFlow(loadInitialState())
@@ -415,6 +445,13 @@ class GoogleDriveSyncEngine private constructor(
             if (!isConnected()) {
                 return@withContext Result.failure(IllegalStateException("Google Drive is not connected."))
             }
+            if (!forcePush) {
+                val waitSec = backoffRemainingSec()
+                if (waitSec > 0L) {
+                    return@withContext Result.success("Rate limit cooldown (${waitSec}s remaining)")
+                }
+            }
+            val syncStartedAt = System.currentTimeMillis()
             _state.value = _state.value.copy(isSyncing = true, lastError = null)
             runCatching {
                 // Match Desktop: prune tombstones older than 45 days before exporting
@@ -503,9 +540,11 @@ class GoogleDriveSyncEngine private constructor(
                     needsPush -> "Backed up latest changes"
                     else -> "Everything is up to date"
                 }
+                clearRateLimitBackoff()
                 prefs.edit()
                     .putString(KEY_LAST_SYNC_TIME, nowStr)
                     .putString(KEY_LAST_SYNC_SUMMARY, summary)
+                    .putLong(KEY_LAST_SYNC_DURATION_MS, System.currentTimeMillis() - syncStartedAt)
                     .apply()
 
                 _state.value = loadInitialState().copy(isSyncing = false, lastError = null)
@@ -715,6 +754,10 @@ class GoogleDriveSyncEngine private constructor(
         private const val KEY_LAST_SYNC_TIME = "last_sync_time"
         private const val KEY_LAST_SYNC_SUMMARY = "last_sync_summary"
         private const val KEY_LAST_ROLLING_MS = "last_rolling_ms"
+        private const val KEY_BACKOFF_STREAK = "rate_limit_backoff_streak"
+        private const val KEY_BACKOFF_UNTIL_MS = "rate_limit_backoff_until_ms"
+        private const val KEY_RATE_LIMITED_COUNT = "rate_limited_count"
+        private const val KEY_LAST_SYNC_DURATION_MS = "last_sync_duration_ms"
 
         @Volatile
         private var INSTANCE: GoogleDriveSyncEngine? = null

@@ -1,10 +1,10 @@
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use base64::Engine as _;
 use chrono::Utc;
-use rand::RngCore;
+use rand::{Rng, RngCore};
 use reqwest::Client;
 use semester_core::sync::merge_workspace_snapshots;
 use serde_json::{Value, json};
@@ -25,8 +25,94 @@ pub const OAUTH_FIXED_PORT: u16 = 43819;
 const MAX_DRIVE_BACKUP_BYTES: usize = 25 * 1024 * 1024;
 const DEBOUNCE_QUIET_SECS: u64 = 3;
 const DEBOUNCE_MAX_SECS: u64 = 15;
-const BACKGROUND_PULL_INTERVAL_SECS: u64 = 60;
+const ADAPTIVE_INTERVALS_SECS: [u64; 4] = [120, 300, 600, 900]; // 2m -> 5m -> 10m -> 15m idle
+const BACKOFF_STEPS_SECS: [u64; 6] = [30, 60, 120, 300, 900, 1800]; // 30s -> 30m cap
 const ROLLING_SNAPSHOT_INTERVAL_SECS: i64 = 1800; // 30 minutes
+
+#[derive(Debug, Default)]
+struct AdaptiveSyncPolicy {
+    idle_step: usize,
+    backoff_step: usize,
+}
+
+impl AdaptiveSyncPolicy {
+    fn current_idle_secs(&self) -> u64 {
+        ADAPTIVE_INTERVALS_SECS[self.idle_step.min(ADAPTIVE_INTERVALS_SECS.len() - 1)]
+    }
+
+    fn record_success(&mut self, had_activity: bool) {
+        self.backoff_step = 0;
+        if had_activity {
+            self.idle_step = 0;
+        } else if self.idle_step + 1 < ADAPTIVE_INTERVALS_SECS.len() {
+            self.idle_step += 1;
+        }
+    }
+
+    fn record_failure(&mut self, retry_after_secs: Option<u64>) -> u64 {
+        let base = BACKOFF_STEPS_SECS[self.backoff_step.min(BACKOFF_STEPS_SECS.len() - 1)];
+        if self.backoff_step + 1 < BACKOFF_STEPS_SECS.len() {
+            self.backoff_step += 1;
+        }
+        retry_after_secs
+            .map(|s| s.clamp(5, 1800))
+            .unwrap_or(base)
+            .max(base.min(1800))
+    }
+
+    fn next_interval_secs(&self) -> u64 {
+        if self.backoff_step > 0 {
+            BACKOFF_STEPS_SECS[(self.backoff_step - 1).min(BACKOFF_STEPS_SECS.len() - 1)]
+        } else {
+            self.current_idle_secs()
+        }
+    }
+}
+
+fn with_jitter(base_secs: u64) -> Duration {
+    let factor: f64 = rand::thread_rng().gen_range(0.85..=1.15);
+    let secs = ((base_secs as f64) * factor).round().max(5.0) as u64;
+    Duration::from_secs(secs)
+}
+
+fn parse_retry_after(headers: &reqwest::header::HeaderMap) -> Option<u64> {
+    headers
+        .get(reqwest::header::RETRY_AFTER)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.trim().parse::<u64>().ok())
+        .map(|s| s.clamp(5, 1800))
+}
+
+fn is_rate_limited_err(err: &str) -> bool {
+    err.contains("HTTP 429") || err.contains("HTTP 403") || err.contains("rate limit")
+}
+
+#[derive(Default)]
+struct SyncMetrics {
+    list_requests: AtomicU64,
+    read_requests: AtomicU64,
+    write_requests: AtomicU64,
+    skipped_noop_count: AtomicU64,
+    rate_limited_count: AtomicU64,
+    error_count: AtomicU64,
+    last_duration_ms: AtomicU64,
+    current_poll_secs: AtomicU64,
+}
+
+impl SyncMetrics {
+    fn snapshot(&self) -> Value {
+        json!({
+            "list_requests": self.list_requests.load(Ordering::Relaxed),
+            "read_requests": self.read_requests.load(Ordering::Relaxed),
+            "write_requests": self.write_requests.load(Ordering::Relaxed),
+            "skipped_noop_count": self.skipped_noop_count.load(Ordering::Relaxed),
+            "rate_limited_count": self.rate_limited_count.load(Ordering::Relaxed),
+            "error_count": self.error_count.load(Ordering::Relaxed),
+            "last_duration_ms": self.last_duration_ms.load(Ordering::Relaxed),
+            "current_poll_secs": self.current_poll_secs.load(Ordering::Relaxed),
+        })
+    }
+}
 const BUNDLED_DESKTOP_CLIENT_ID: Option<&str> = option_env!("GOOGLE_DESKTOP_CLIENT_ID");
 const BUNDLED_DESKTOP_CLIENT_SECRET: Option<&str> = option_env!("GOOGLE_DESKTOP_CLIENT_SECRET");
 
@@ -99,6 +185,8 @@ pub struct DriveSyncManager {
     window_active: AtomicBool,
     notify: Notify,
     last_error: Mutex<Option<String>>,
+    policy: Mutex<AdaptiveSyncPolicy>,
+    metrics: SyncMetrics,
 }
 
 impl DriveSyncManager {
@@ -117,6 +205,8 @@ impl DriveSyncManager {
             window_active: AtomicBool::new(true),
             notify: Notify::new(),
             last_error: Mutex::new(None),
+            policy: Mutex::new(AdaptiveSyncPolicy::default()),
+            metrics: SyncMetrics::default(),
         });
 
         let bg = Arc::clone(&mgr);
@@ -158,20 +248,42 @@ impl DriveSyncManager {
     }
 
     async fn background_loop(self: Arc<Self>) {
-        // Gentle startup pull (3s after app launch) to merge any mobile edits immediately
-        tokio::time::sleep(Duration::from_secs(3)).await;
+        // Gentle jittered startup pull (3-6s after launch) to merge mobile edits smoothly
+        let initial_delay = Duration::from_millis(rand::thread_rng().gen_range(3000..=6000));
+        tokio::time::sleep(initial_delay).await;
         if self.is_auto_sync_ready() {
-            if let Err(err) = self.sync_two_way(false).await {
-                *self.last_error.lock().await = Some(err);
-            } else {
-                *self.last_error.lock().await = None;
+            match self.sync_two_way(false).await {
+                Ok(res) => {
+                    *self.last_error.lock().await = None;
+                    let active = res["merged"] == true || res["uploaded"] == true;
+                    let mut p = self.policy.lock().await;
+                    p.record_success(active);
+                    self.metrics
+                        .current_poll_secs
+                        .store(p.next_interval_secs(), Ordering::Relaxed);
+                }
+                Err(err) => {
+                    *self.last_error.lock().await = Some(err.clone());
+                    let mut p = self.policy.lock().await;
+                    let wait = p.record_failure(None);
+                    self.metrics.current_poll_secs.store(wait, Ordering::Relaxed);
+                }
             }
         }
 
         loop {
+            let base_secs = {
+                let p = self.policy.lock().await;
+                p.next_interval_secs()
+            };
+            self.metrics
+                .current_poll_secs
+                .store(base_secs, Ordering::Relaxed);
+            let sleep_for = with_jitter(base_secs);
+
             let woken_by_edit = tokio::select! {
                 _ = self.notify.notified() => true,
-                _ = tokio::time::sleep(Duration::from_secs(BACKGROUND_PULL_INTERVAL_SECS)) => false,
+                _ = tokio::time::sleep(sleep_for) => false,
             };
 
             if woken_by_edit {
@@ -200,14 +312,30 @@ impl DriveSyncManager {
                 continue;
             }
 
-            if let Err(err) = self.sync_two_way(false).await {
-                *self.last_error.lock().await = Some(err);
-                if woken_by_edit {
-                    // Re-mark dirty so a future edit or reconnect retries cleanly
-                    self.dirty.store(true, Ordering::SeqCst);
+            match self.sync_two_way(false).await {
+                Ok(res) => {
+                    *self.last_error.lock().await = None;
+                    let active = woken_by_edit || res["merged"] == true || res["uploaded"] == true;
+                    let mut p = self.policy.lock().await;
+                    p.record_success(active);
+                    self.metrics
+                        .current_poll_secs
+                        .store(p.next_interval_secs(), Ordering::Relaxed);
                 }
-            } else {
-                *self.last_error.lock().await = None;
+                Err(err) => {
+                    *self.last_error.lock().await = Some(err.clone());
+                    let mut p = self.policy.lock().await;
+                    let wait = if is_rate_limited_err(&err) && p.backoff_step > 0 {
+                        p.next_interval_secs()
+                    } else {
+                        p.record_failure(None)
+                    };
+                    self.metrics.current_poll_secs.store(wait, Ordering::Relaxed);
+                    if woken_by_edit {
+                        // Re-mark dirty so a future edit or reconnect retries cleanly
+                        self.dirty.store(true, Ordering::SeqCst);
+                    }
+                }
             }
         }
     }
@@ -593,13 +721,18 @@ impl DriveSyncManager {
                 json!({ "message": "Sync already in progress", "skipped": true, "merged": false }),
             );
         }
+        let started = Instant::now();
         let result = self.sync_two_way_inner(force_backup).await;
+        self.metrics
+            .last_duration_ms
+            .store(started.elapsed().as_millis() as u64, Ordering::Relaxed);
         self.syncing.store(false, Ordering::SeqCst);
         match &result {
             Ok(_) => {
                 *self.last_error.lock().await = None;
             }
             Err(err) => {
+                self.metrics.error_count.fetch_add(1, Ordering::Relaxed);
                 *self.last_error.lock().await = Some(err.clone());
             }
         }
@@ -607,6 +740,7 @@ impl DriveSyncManager {
     }
 
     async fn list_device_files(&self, access_token: &str) -> Result<Vec<Value>, String> {
+        self.metrics.list_requests.fetch_add(1, Ordering::Relaxed);
         let resp = self
             .http
             .get("https://www.googleapis.com/drive/v3/files")
@@ -622,8 +756,21 @@ impl DriveSyncManager {
             .await
             .map_err(|e| format!("Failed listing Drive sync devices: {}", e))?;
         let status = resp.status();
+        let retry_after = parse_retry_after(resp.headers());
         let body: Value = resp.json().await.map_err(|e| e.to_string())?;
         if !status.is_success() {
+            if status.as_u16() == 403 || status.as_u16() == 429 {
+                self.metrics
+                    .rate_limited_count
+                    .fetch_add(1, Ordering::Relaxed);
+                if let Some(secs) = retry_after {
+                    self.policy.lock().await.record_failure(Some(secs));
+                }
+                return Err(format!(
+                    "Google Drive rate limit reached (HTTP {}). Backing off automatically.",
+                    status.as_u16()
+                ));
+            }
             return Err(format!(
                 "Google Drive returned HTTP {} while checking peer devices.",
                 status.as_u16()
@@ -642,6 +789,7 @@ impl DriveSyncManager {
         file_id: &str,
     ) -> Result<Value, String> {
         let safe_id = validate_drive_file_id(file_id)?;
+        self.metrics.read_requests.fetch_add(1, Ordering::Relaxed);
         let resp = self
             .http
             .get(format!(
@@ -654,11 +802,24 @@ impl DriveSyncManager {
             .await
             .map_err(|e| format!("Failed downloading Drive file: {}", e))?;
         let status = resp.status();
+        let retry_after = parse_retry_after(resp.headers());
         let bytes = resp
             .bytes()
             .await
             .map_err(|e| format!("Failed reading Drive file: {}", e))?;
         if !status.is_success() {
+            if status.as_u16() == 403 || status.as_u16() == 429 {
+                self.metrics
+                    .rate_limited_count
+                    .fetch_add(1, Ordering::Relaxed);
+                if let Some(secs) = retry_after {
+                    self.policy.lock().await.record_failure(Some(secs));
+                }
+                return Err(format!(
+                    "Google Drive rate limit reached (HTTP {}). Backing off automatically.",
+                    status.as_u16()
+                ));
+            }
             return Err(format!(
                 "Google Drive returned HTTP {} while downloading sync state.",
                 status.as_u16()
@@ -689,6 +850,7 @@ impl DriveSyncManager {
             meta = metadata,
             data = content
         );
+        self.metrics.write_requests.fetch_add(1, Ordering::Relaxed);
         let resp = self
             .http
             .post("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart")
@@ -716,6 +878,7 @@ impl DriveSyncManager {
         content: &str,
     ) -> Result<bool, String> {
         let safe_id = validate_drive_file_id(file_id)?;
+        self.metrics.write_requests.fetch_add(1, Ordering::Relaxed);
         let resp = self
             .http
             .patch(format!(
@@ -803,6 +966,9 @@ impl DriveSyncManager {
 
             // Zero-bandwidth skip when peer file hasn't changed since our last merge
             if !force_backup && !peer_mod.is_empty() && cached_mod == peer_mod {
+                self.metrics
+                    .skipped_noop_count
+                    .fetch_add(1, Ordering::Relaxed);
                 continue;
             }
 
@@ -942,6 +1108,12 @@ impl DriveSyncManager {
             }
         }
 
+        if !merged_any && !uploaded {
+            self.metrics
+                .skipped_noop_count
+                .fetch_add(1, Ordering::Relaxed);
+        }
+
         Ok(json!({
             "message": if merged_any {
                 "Merged changes from other devices and synced cleanly"
@@ -954,7 +1126,8 @@ impl DriveSyncManager {
             "merged": merged_any,
             "uploaded": uploaded,
             "peers_checked": peers_checked,
-            "synced_at": self.db.get_meta("last_synced_at")?.unwrap_or_default()
+            "synced_at": self.db.get_meta("last_synced_at")?.unwrap_or_default(),
+            "metrics": self.metrics.snapshot()
         }))
     }
 
@@ -1130,5 +1303,45 @@ mod tests {
             device_state_filename("   "),
             "semester_device_desktop-default.json"
         );
+    }
+
+    #[test]
+    fn test_adaptive_policy_backoff_and_jitter() {
+        let mut p = AdaptiveSyncPolicy::default();
+        assert_eq!(p.current_idle_secs(), 120);
+
+        // Idle polls step up 2m -> 5m -> 10m -> 15m cap.
+        p.record_success(false);
+        assert_eq!(p.current_idle_secs(), 300);
+        p.record_success(false);
+        assert_eq!(p.current_idle_secs(), 600);
+        p.record_success(false);
+        assert_eq!(p.current_idle_secs(), 900);
+        p.record_success(false);
+        assert_eq!(p.current_idle_secs(), 900);
+
+        // Activity resets idle back to active cadence (2m).
+        p.record_success(true);
+        assert_eq!(p.current_idle_secs(), 120);
+
+        // Exponential backoff + Retry-After clamp.
+        assert_eq!(p.record_failure(None), 30);
+        assert_eq!(p.record_failure(None), 60);
+        assert_eq!(p.record_failure(Some(240)), 240);
+        assert_eq!(p.record_failure(Some(99999)), 1800);
+        p.record_success(false);
+        assert_eq!(p.backoff_step, 0);
+
+        // Jitter stays within ±15% bounds.
+        for _ in 0..32 {
+            let d = with_jitter(100).as_secs();
+            assert!((85..=115).contains(&d), "jitter out of range: {d}");
+        }
+
+        // Retry-After header parsing.
+        let mut headers = reqwest::header::HeaderMap::new();
+        headers.insert(reqwest::header::RETRY_AFTER, "45".parse().unwrap());
+        assert_eq!(parse_retry_after(&headers), Some(45));
+        assert!(is_rate_limited_err("Google Drive rate limit reached (HTTP 429)."));
     }
 }
