@@ -7,43 +7,40 @@ import { useNavigate } from 'react-router-dom';
 const sections = [
     {
         icon: Eye,
-        title: 'Introduction',
-        content: 'Welcome to Semester ("we," "our," or "us"). We are committed to protecting your privacy and ensuring you have a positive experience while using our application.'
+        title: 'Local-First Workspace',
+        content: 'Semester stores your academic records (subjects, attendance, timetable, exams, practicals, IPU results, and study notes) locally on your device in SQLite. No Semester backend stores your data, and we do not collect analytics or telemetry.'
     },
     {
         icon: Database,
-        title: 'Information We Collect',
-        content: 'We collect only the information necessary to provide our services:',
+        title: 'Optional Google Drive Sync',
+        content: 'Connecting Google Drive is optional and uses OAuth 2.0 PKCE with narrow scopes:',
         list: [
-            { label: 'Google Account Information', desc: 'When you sign in with Google, we collect your email address, name, and profile picture.' },
-            { label: 'Profile Metadata', desc: 'We collect user-provided details like college, branch, and semester to enhance your profile.' },
+            { label: 'drive.appdata', desc: 'Stores per-device JSON snapshots, tombstones, and up to five rolling backups strictly inside Semester\'s hidden appDataFolder.' },
+            { label: 'userinfo.email', desc: 'Used only to display which Google account is currently connected in Settings.' },
         ]
     },
     {
         icon: Shield,
-        title: 'How We Use Your Information',
-        content: 'We use your information solely to:',
-        list: [
-            { label: 'Dashboard', desc: 'Provide and personalize the Semester dashboard and attendance tracking.' },
-            { label: 'Profile Optimization', desc: 'Display your academic status and stats on your profile.' },
-        ],
-        note: 'We do not sell your personal data to third parties.'
+        title: 'Sync Behavior & Control',
+        content: 'Local edits are debounced before upload. Background sync uses adaptive polling (2 to 15 minutes on active desktop, ~30 minutes on Android), jitter, exponential backoff on HTTP 403/429, pagination handling, and local-only request metrics.',
+        note: 'We never sell, rent, or use your data for advertising or AI training.'
     },
     {
         icon: Lock,
-        title: 'Data Security',
-        content: 'We implement appropriate technical and organizational measures to protect your personal information against unauthorized access, alteration, disclosure, or destruction.'
+        title: 'ExamWeb & BYOK AI',
+        content: 'GGSIPU ExamWeb requests go directly from your device to the official portal. Optional Gemini or Groq API keys are encrypted locally (Windows DPAPI on desktop) and sent only to the provider you choose when you submit a prompt.'
     },
     {
         icon: Globe,
         title: 'Google User Data',
-        content: 'Semester\'s use and transfer to any other app of information received from Google APIs will adhere to Google API Services User Data Policy, including the Limited Use requirements.',
+        content: 'Semester\'s use and transfer to any other app of information received from Google APIs adheres to the Google API Services User Data Policy, including the Limited Use requirements. Revoke access anytime at myaccount.google.com/permissions.',
         link: { text: 'Google API Services User Data Policy', url: 'https://developers.google.com/terms/api-services-user-data-policy' }
     },
     {
         icon: Mail,
-        title: 'Contact Us',
-        content: 'If you have any questions about this Privacy Policy, please contact us at me@kuberbassi.com.'
+        title: 'Updates & Contact',
+        content: 'Update checks query GitHub Releases without sending personal or academic data. Questions? Email me@kuberbassi.com or read the full policy at semester.kuberbassi.com/privacy/.',
+        link: { text: 'Full Privacy Policy', url: 'https://semester.kuberbassi.com/privacy/' }
     },
 ];
 
@@ -70,7 +67,7 @@ const PrivacyPolicy: React.FC = () => {
                     </button>
                     <div>
                         <h1 className="text-sm font-bold text-on-surface">Privacy Policy</h1>
-                        <p className="text-[10px] text-on-surface-variant/50 font-medium">Last updated: June 7, 2026</p>
+                        <p className="text-[10px] text-on-surface-variant/50 font-medium">Last updated: December 31, 2026</p>
                     </div>
                 </div>
             </div>

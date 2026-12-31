@@ -7,39 +7,39 @@ import { useNavigate } from 'react-router-dom';
 const sections = [
     {
         icon: FileText,
-        title: 'Acceptance of Terms',
-        content: 'By accessing and using Semester, you accept and agree to be bound by the terms and provision of this agreement. If you do not agree to these terms, please do not use this application.'
+        title: 'Acceptance & License',
+        content: 'By using Semester, you agree to these terms. Semester is open-source software licensed under AGPL-3.0-only. Third-party dependencies retain their respective licenses.'
     },
     {
         icon: UserCheck,
-        title: 'Description of Service',
-        content: 'Semester provides an academic management dashboard that integrates with your Google account to track attendance, assignments, and schedules. You understand and agree that the Service is provided "AS-IS" and we make no warranties regarding its availability, accuracy, or reliability.'
+        title: 'Local-First Service & Sync',
+        content: 'Semester tracks attendance, timetables, exams, practicals, IPU results, and study notes locally in SQLite with optional Google Drive appDataFolder sync (deterministic timestamp-based merging with tombstones). Provided "AS IS" without warranties.'
     },
     {
         icon: AlertTriangle,
-        title: 'User Conduct',
-        content: 'You agree to use the Service only for lawful purposes. You are responsible for all activities that occur under your account.',
+        title: 'Your Responsibilities',
+        content: 'Keep independent backups of critical academic records and verify official standings with your institution.',
         list: [
-            'Do not attempt to gain unauthorized access to our systems.',
-            'Do not use the service to distribute malicious software.',
-            'Do not harass, abuse, or harm other users.',
-            'Do not use automated scripts to access the service.',
+            'Verify attendance and exam deadlines against official college records.',
+            'Ensure device clocks stay accurate when syncing across devices.',
+            'Manage any API usage or quota associated with your own Gemini or Groq key.',
+            'Do not distribute tampered builds claiming to be official Semester releases.',
         ]
     },
     {
         icon: XCircle,
-        title: 'Termination',
-        content: 'We reserve the right to terminate or suspend access to our Service immediately, without prior notice or liability, for any reason whatsoever, including without limitation if you breach the Terms.'
+        title: 'Third-Party Services',
+        content: 'Optional integrations with Google Drive, Google Gemini, Groq, GGSIPU ExamWeb, and GitHub Releases remain subject to their own terms, quotas, and availability.'
     },
     {
         icon: RefreshCw,
         title: 'Changes to Terms',
-        content: 'We reserve the right, at our sole discretion, to modify or replace these Terms at any time. Continued use of the Service after changes constitutes acceptance of the modified terms.'
+        content: 'We may update these Terms as Semester evolves. Continued use after updates constitutes acceptance of the revised Terms published at semester.kuberbassi.com/terms/.'
     },
     {
         icon: Mail,
         title: 'Contact Us',
-        content: 'If you have any questions about these Terms, please contact us at me@kuberbassi.com.'
+        content: 'Questions about these Terms? Email Kuber Bassi at me@kuberbassi.com or visit kuberbassi.com.'
     },
 ];
 
@@ -66,7 +66,7 @@ const TermsOfService: React.FC = () => {
                     </button>
                     <div>
                         <h1 className="text-sm font-bold text-on-surface">Terms of Service</h1>
-                        <p className="text-[10px] text-on-surface-variant/50 font-medium">Last updated: June 7, 2026</p>
+                        <p className="text-[10px] text-on-surface-variant/50 font-medium">Last updated: December 31, 2026</p>
                     </div>
                 </div>
             </div>
