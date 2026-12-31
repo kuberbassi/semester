@@ -40,8 +40,10 @@ const SettingsAISection: React.FC<SettingsAISectionProps> = ({ showToast }) => {
     const [provider, setProvider] = useState<ProviderId>('local');
     const [geminiKey, setGeminiKey] = useState('');
     const [geminiModel, setGeminiModel] = useState('gemini-2.5-flash');
+    const [customGeminiMode, setCustomGeminiMode] = useState(false);
     const [groqKey, setGroqKey] = useState('');
     const [groqModel, setGroqModel] = useState('llama-3.3-70b-versatile');
+    const [customGroqMode, setCustomGroqMode] = useState(false);
     const [showGeminiKey, setShowGeminiKey] = useState(false);
     const [showGroqKey, setShowGroqKey] = useState(false);
 
@@ -347,11 +349,27 @@ const SettingsAISection: React.FC<SettingsAISectionProps> = ({ showToast }) => {
                                 Gemini Model
                             </label>
                             <Select
-                                value={geminiModel}
-                                onChange={(e) => setGeminiModel(e.target.value)}
-                                options={GEMINI_MODELS}
+                                value={customGeminiMode || !GEMINI_MODELS.some((m) => m.value === geminiModel) ? '__custom__' : geminiModel}
+                                onChange={(e) => {
+                                    if (e.target.value === '__custom__') {
+                                        setCustomGeminiMode(true);
+                                    } else {
+                                        setCustomGeminiMode(false);
+                                        setGeminiModel(e.target.value);
+                                    }
+                                }}
+                                options={[...GEMINI_MODELS, { value: '__custom__', label: 'Custom model ID…' }]}
                                 className="h-10 rounded-xl"
                             />
+                            {(customGeminiMode || !GEMINI_MODELS.some((m) => m.value === geminiModel)) && (
+                                <input
+                                    type="text"
+                                    value={geminiModel}
+                                    onChange={(e) => setGeminiModel(e.target.value)}
+                                    placeholder="e.g. gemini-2.5-flash-preview"
+                                    className={`${inputCls} mt-2`}
+                                />
+                            )}
                         </div>
                     </div>
 
@@ -450,11 +468,27 @@ const SettingsAISection: React.FC<SettingsAISectionProps> = ({ showToast }) => {
                                 Groq Model
                             </label>
                             <Select
-                                value={groqModel}
-                                onChange={(e) => setGroqModel(e.target.value)}
-                                options={GROQ_MODELS}
+                                value={customGroqMode || !GROQ_MODELS.some((m) => m.value === groqModel) ? '__custom__' : groqModel}
+                                onChange={(e) => {
+                                    if (e.target.value === '__custom__') {
+                                        setCustomGroqMode(true);
+                                    } else {
+                                        setCustomGroqMode(false);
+                                        setGroqModel(e.target.value);
+                                    }
+                                }}
+                                options={[...GROQ_MODELS, { value: '__custom__', label: 'Custom model ID…' }]}
                                 className="h-10 rounded-xl"
                             />
+                            {(customGroqMode || !GROQ_MODELS.some((m) => m.value === groqModel)) && (
+                                <input
+                                    type="text"
+                                    value={groqModel}
+                                    onChange={(e) => setGroqModel(e.target.value)}
+                                    placeholder="e.g. llama-3.3-70b-versatile"
+                                    className={`${inputCls} mt-2`}
+                                />
+                            )}
                         </div>
                     </div>
 

@@ -22,6 +22,7 @@ import { useConfirm } from '@/contexts/confirm-context';
 import { haptics } from '@/utils/haptics';
 import type { Subject, TimetableSlot } from '@/types';
 import { sortTimetableSlots } from '@/lib/timetable';
+import { getSemesterOptions, loadWorkspacePrefs, WORKSPACE_PREFS_EVENT } from '@/lib/workspacePrefs';
 import { WhatIfBunkSimulator } from '@/components/dashboard/WhatIfBunkSimulator';
 import { LivePeriodRadarWidget } from '@/components/dashboard/LivePeriodRadarWidget';
 import { DashboardTodoWidget } from '@/components/dashboard/DashboardTodoWidget';
@@ -193,6 +194,12 @@ const Dashboard: React.FC = () => {
     const { showToast } = useToast();
     const { user } = useAuth();
     const { currentSemester, setCurrentSemester } = useSemester();
+    const [totalSemesters, setTotalSemesters] = useState(() => loadWorkspacePrefs().totalSemesters);
+    useEffect(() => {
+        const sync = () => setTotalSemesters(loadWorkspacePrefs().totalSemesters);
+        window.addEventListener(WORKSPACE_PREFS_EVENT, sync);
+        return () => window.removeEventListener(WORKSPACE_PREFS_EVENT, sync);
+    }, []);
     const { data: dashboardData, isLoading, refetch: loadDashboard } = useDashboard();
 
     const markAttendanceMutation = useMarkAttendance();
@@ -367,10 +374,7 @@ const Dashboard: React.FC = () => {
                     <>
                         <div className="w-28 shrink-0">
                             <Select
-                                options={[1, 2, 3, 4, 5, 6, 7, 8].map(s => ({
-                                    value: s,
-                                    label: `Sem ${s}`,
-                                }))}
+                                options={getSemesterOptions(totalSemesters)}
                                 value={currentSemester}
                                 onChange={(e) => setCurrentSemester(parseInt(e.target.value) || 1)}
                                 className="py-1.5 px-3 text-xs"

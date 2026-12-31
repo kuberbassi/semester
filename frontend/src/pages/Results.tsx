@@ -13,6 +13,7 @@ import ResultsDashboard from '@/components/results/ResultsDashboard';
 import IpuSyncPanel from '@/components/results/IpuSyncPanel';
 import { isTauriDesktop } from '@/utils/platform';
 import { getIpuGradePoints } from '@/lib/ipuGrades';
+import { formatScoreForScale, loadWorkspacePrefs, WORKSPACE_PREFS_EVENT } from '@/lib/workspacePrefs';
 import type { IpuResultSubject, IpuResultsData, IpuSemesterResult, IpuStudentProfile } from '@/types/ipuResults';
 
 function calcSGPA(subjects: IpuResultSubject[]): number {
@@ -356,23 +357,34 @@ const Results: React.FC = () => {
         );
     }
 
+    const [workspacePrefs, setWorkspacePrefs] = useState(() => loadWorkspacePrefs());
+    useEffect(() => {
+        const sync = () => setWorkspacePrefs(loadWorkspacePrefs());
+        window.addEventListener(WORKSPACE_PREFS_EVENT, sync);
+        return () => window.removeEventListener(WORKSPACE_PREFS_EVENT, sync);
+    }, []);
+    const isUniversal = workspacePrefs.institutionMode === 'universal';
+    const scoreBadge = results?.cgpa ? formatScoreForScale(parseFloat(String(results.cgpa)), workspacePrefs.gradingScale) : null;
+
     return (
         <div className="w-full pb-12">
             <PageHeader
                 title="Results"
                 icon={Award}
-                badge={results?.cgpa ? `CGPA ${parseFloat(String(results.cgpa)).toFixed(2)}` : undefined}
+                badge={scoreBadge ? `${scoreBadge.label.split(' ')[0]} ${scoreBadge.value}` : undefined}
                 actions={
                     step === 'results' && results ? (
                         <div className="flex items-center gap-2">
-                            <button
-                                onClick={handleSyncClick}
-                                data-tooltip="Fetch latest published semesters from examweb.ggsipu.ac.in"
-                                className="no-fluid h-8 px-3.5 rounded-full bg-on-surface/[0.06] border border-on-surface/[0.09] text-xs font-semibold text-on-surface hover:bg-primary/14 hover:border-primary/35 hover:text-primary transition-colors cursor-pointer inline-flex items-center gap-1.5"
-                            >
-                                <RefreshCw size={12} />
-                                Sync IPU Portal
-                            </button>
+                            {!isUniversal && (
+                                <button
+                                    onClick={handleSyncClick}
+                                    data-tooltip="Fetch latest published semesters from examweb.ggsipu.ac.in"
+                                    className="no-fluid h-8 px-3.5 rounded-full bg-on-surface/[0.06] border border-on-surface/[0.09] text-xs font-semibold text-on-surface hover:bg-primary/14 hover:border-primary/35 hover:text-primary transition-colors cursor-pointer inline-flex items-center gap-1.5"
+                                >
+                                    <RefreshCw size={12} />
+                                    Sync IPU Portal
+                                </button>
+                            )}
                             <button
                                 onClick={() => {
                                     setPdfSem(selectedSem);
@@ -398,7 +410,19 @@ const Results: React.FC = () => {
 
             {step === 'form' && (
                 <div className="max-w-xl mx-auto mt-6">
-                    {isTauriDesktop() ? (
+                    {isUniversal ? (
+                        <div className="liquid-glass rounded-[28px] p-8 text-center space-y-3">
+                            <div className="w-12 h-12 rounded-2xl bg-primary/12 border border-primary/25 text-primary flex items-center justify-center mx-auto">
+                                <Award size={22} />
+                            </div>
+                            <h2 className="font-display text-lg font-extrabold text-on-surface">
+                                Universal Mode Active
+                            </h2>
+                            <p className="text-xs text-on-surface-variant max-w-sm mx-auto leading-relaxed">
+                                Portal sync is hidden so Semester stays clean for any university. Switch to GGSIPU (ExamWeb) in Settings if you want automatic portal imports.
+                            </p>
+                        </div>
+                    ) : isTauriDesktop() ? (
                         <IpuSyncPanel onDone={loadSavedResults} />
                     ) : (
                         <div className="liquid-glass rounded-[28px] p-8 text-center space-y-3">

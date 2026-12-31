@@ -31,6 +31,14 @@ import SettingsAISection from '@/components/settings/SettingsAISection';
 
 import { useConfirm } from '@/contexts/confirm-context';
 import { getErrorMessage } from '@/utils/errors';
+import {
+    loadWorkspacePrefs,
+    saveWorkspacePrefs,
+    getSemesterOptions,
+    type WorkspacePrefs,
+    type InstitutionMode,
+    type GradingScale,
+} from '@/lib/workspacePrefs';
 
 type TabKey = 'profile' | 'ai' | 'activity' | 'data';
 const VALID_TABS: TabKey[] = ['profile', 'ai', 'activity', 'data'];
@@ -55,6 +63,12 @@ const Settings: React.FC = () => {
         if (param && VALID_TABS.includes(param) && param !== activeTab) setActiveTab(param);
     }, [searchParams, activeTab]);
     const [isEditingProfile, setIsEditingProfile] = useState(false);
+    const [workspacePrefs, setWorkspacePrefs] = useState<WorkspacePrefs>(() => loadWorkspacePrefs());
+    const updateWorkspacePrefs = (patch: Partial<WorkspacePrefs>) => {
+        const next = saveWorkspacePrefs(patch);
+        setWorkspacePrefs(next);
+        showToast('success', 'Workspace preferences updated');
+    };
     const [isUploadingPfp, setIsUploadingPfp] = useState(false);
     const [dashboardStats, setDashboardStats] = useState<{ attendance: number; totalSubjects: number } | null>(null);
 
@@ -418,7 +432,7 @@ const Settings: React.FC = () => {
                                         <label className="block text-[11px] font-semibold text-on-surface-variant mb-1.5 ml-0.5">Semester</label>
                                         <Select
                                             value={profileForm.semester}
-                                            options={[1, 2, 3, 4, 5, 6, 7, 8].map(s => ({ value: s, label: `Sem ${s}` }))}
+                                            options={getSemesterOptions(workspacePrefs.totalSemesters)}
                                             disabled={!isEditingProfile}
                                             className="h-10 rounded-xl"
                                             onChange={e => setProfileForm({ ...profileForm, semester: parseInt(e.target.value) })}
@@ -458,6 +472,50 @@ const Settings: React.FC = () => {
                                         disabled={!isEditingProfile}
                                         onChange={val => setProfileForm({ ...profileForm, warning_threshold: val })}
                                     />
+                                </div>
+                            </div>
+
+                            {/* Workspace & Grading (universal university mode) */}
+                            <div className="border-t border-on-surface/[0.08]">
+                                <div className="flex items-center justify-between px-6 py-3.5 border-b border-on-surface/[0.06] bg-on-surface/[0.015]">
+                                    <span className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">University &amp; Grading</span>
+                                    <span className="text-[11px] font-medium text-on-surface-variant/65">Adapts Results &amp; semester dropdowns</span>
+                                </div>
+                                <div className="p-6 grid grid-cols-1 md:grid-cols-3 gap-4">
+                                    <div>
+                                        <label className="block text-[11px] font-semibold text-on-surface-variant mb-1.5 ml-0.5">Portal Mode</label>
+                                        <Select
+                                            value={workspacePrefs.institutionMode}
+                                            options={[
+                                                { value: 'ggsipu', label: 'GGSIPU (ExamWeb)' },
+                                                { value: 'universal', label: 'Universal (Any university)' },
+                                            ]}
+                                            className="h-10 rounded-xl"
+                                            onChange={e => updateWorkspacePrefs({ institutionMode: e.target.value as InstitutionMode })}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[11px] font-semibold text-on-surface-variant mb-1.5 ml-0.5">Grading Scale</label>
+                                        <Select
+                                            value={workspacePrefs.gradingScale}
+                                            options={[
+                                                { value: 'cbcs10', label: '10-point CBCS' },
+                                                { value: 'gpa4', label: '4.0 GPA' },
+                                                { value: 'percent', label: 'Percentage (%)' },
+                                            ]}
+                                            className="h-10 rounded-xl"
+                                            onChange={e => updateWorkspacePrefs({ gradingScale: e.target.value as GradingScale })}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[11px] font-semibold text-on-surface-variant mb-1.5 ml-0.5">Program Length</label>
+                                        <Select
+                                            value={workspacePrefs.totalSemesters}
+                                            options={[4, 6, 8, 10, 12].map(n => ({ value: n, label: `${n} semesters` }))}
+                                            className="h-10 rounded-xl"
+                                            onChange={e => updateWorkspacePrefs({ totalSemesters: parseInt(e.target.value, 10) || 8 })}
+                                        />
+                                    </div>
                                 </div>
                             </div>
                         </div>
