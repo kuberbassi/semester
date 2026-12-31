@@ -1311,22 +1311,30 @@ impl DriveSyncManager {
     }
 
     pub async fn restore_backup(&self, file_id: &str) -> Result<Value, String> {
-        let payload = self.download_backup(file_id).await?;
-        let db = Arc::clone(&self.db);
-        let (res, new_hash) =
-            tokio::task::spawn_blocking(move || -> Result<(Value, String), String> {
-                let imported = db.import_backup_json(&payload)?;
-                let (hash, _) = db.compute_content_hash()?;
-                Ok((imported, hash))
-            })
-            .await
-            .map_err(|e| e.to_string())??;
+        if self.syncing.swap(true, Ordering::SeqCst) {
+            return Err("A sync is already in progress. Please wait a moment and try again.".into());
+        }
+        let result = async {
+            let payload = self.download_backup(file_id).await?;
+            let db = Arc::clone(&self.db);
+            let (res, new_hash) =
+                tokio::task::spawn_blocking(move || -> Result<(Value, String), String> {
+                    let imported = db.import_backup_json(&payload)?;
+                    let (hash, _) = db.compute_content_hash()?;
+                    Ok((imported, hash))
+                })
+                .await
+                .map_err(|e| e.to_string())??;
 
-        self.dirty.store(false, Ordering::SeqCst);
-        let _ = self.db.set_meta("last_synced_hash", &new_hash);
-        let _ = self.db.set_meta("last_synced_at", &Utc::now().to_rfc3339());
-        *self.last_error.lock().await = None;
-        Ok(res)
+            self.dirty.store(false, Ordering::SeqCst);
+            let _ = self.db.set_meta("last_synced_hash", &new_hash);
+            let _ = self.db.set_meta("last_synced_at", &Utc::now().to_rfc3339());
+            *self.last_error.lock().await = None;
+            Ok(res)
+        }
+        .await;
+        self.syncing.store(false, Ordering::SeqCst);
+        result
     }
 }
 

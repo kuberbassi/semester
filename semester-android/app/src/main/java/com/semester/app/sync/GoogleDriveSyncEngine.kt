@@ -579,13 +579,29 @@ class GoogleDriveSyncEngine private constructor(
     suspend fun restoreCloudBackup(fileId: String, replaceAll: Boolean = false): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             val token = ensureValidAccessToken()
-            val text = downloadFileText(token, fileId)
+            val text = downloadFileText(token, fileId).trim()
+            if (!text.startsWith("{")) {
+                throw IllegalArgumentException("Invalid cloud snapshot: expected a Semester JSON object.")
+            }
+            val parsed = runCatching { JSONObject(text) }.getOrElse {
+                throw IllegalArgumentException("Corrupted or unreadable cloud snapshot JSON.")
+            }
+            if (parsed.optBoolean("secure", false) && parsed.has("payload")) {
+                throw IllegalArgumentException("This is a legacy encrypted web backup (secure: true). Please use a decrypted Semester v2 JSON snapshot.")
+            }
             if (replaceAll) {
                 repo.importBackupJson(text)
             } else {
                 repo.mergeRemoteSnapshotJson(text)
             }
-            "Cloud snapshot restored seamlessly."
+            val nowStr = isoNow()
+            val summary = if (replaceAll) "Restored cloud snapshot (replaced local data)" else "Merged latest cloud snapshot"
+            prefs.edit()
+                .putString(KEY_LAST_SYNC_TIME, nowStr)
+                .putString(KEY_LAST_SYNC_SUMMARY, summary)
+                .apply()
+            _state.value = loadInitialState().copy(isSyncing = false, lastError = null)
+            summary
         }
     }
 
@@ -726,7 +742,20 @@ class GoogleDriveSyncEngine private constructor(
             if (!resp.isSuccessful) {
                 throw classifyHttpError(resp.code, resp.header("Retry-After"), "Drive download failed (${resp.code}).")
             }
-            resp.body?.string().orEmpty()
+            val stream = resp.body?.byteStream() ?: return@use ""
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(16 * 1024)
+            var total = 0
+            while (true) {
+                val n = stream.read(buf)
+                if (n < 0) break
+                total += n
+                if (total > MAX_DRIVE_BACKUP_BYTES) {
+                    throw SyncRetryableException("Downloaded Drive snapshot exceeds maximum safe size (25 MB).")
+                }
+                out.write(buf, 0, n)
+            }
+            out.toString(Charsets.UTF_8.name())
         }
     }
 
@@ -813,6 +842,7 @@ class GoogleDriveSyncEngine private constructor(
         internal const val DRIVE_FILES_URL = "https://www.googleapis.com/drive/v3/files"
         internal const val DRIVE_UPLOAD_URL = "https://www.googleapis.com/upload/drive/v3/files"
         private const val MAX_LIST_PAGES = 10
+        private const val MAX_DRIVE_BACKUP_BYTES = 25 * 1024 * 1024
 
         internal fun validateFileId(raw: String): Boolean {
             val trimmed = raw.trim()

@@ -62,6 +62,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -145,7 +146,8 @@ fun SettingsScreen(
     var institutionMode by remember { mutableStateOf(wsPrefs.getString("institution_mode", "ggsipu") ?: "ggsipu") }
     var gradingScale by remember { mutableStateOf(wsPrefs.getString("grading_scale", "cbcs10") ?: "cbcs10") }
     var totalSemesters by remember { mutableIntStateOf(wsPrefs.getInt("total_semesters", 8).coerceIn(4, 12)) }
-    var pendingCloudDownloadId by remember { mutableStateOf<String?>(null) }
+    var pendingCloudDownloadId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingCloudRestore by remember { mutableStateOf<CloudBackupItem?>(null) }
     var picture by remember(profile.id, profile.picture) { mutableStateOf(profile.picture) }
     var threshold by remember(profile.id, profile.attendanceThreshold) { mutableFloatStateOf(profile.attendanceThreshold.toFloat()) }
     var warningThreshold by remember(profile.id, profile.warningThreshold) { mutableFloatStateOf(profile.warningThreshold.toFloat()) }
@@ -208,26 +210,43 @@ fun SettingsScreen(
         }
     }
 
-    val exportLauncher = rememberLauncherForActivityResult(
+    val cloudExportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json"),
     ) { uri ->
         val cloudId = pendingCloudDownloadId
         pendingCloudDownloadId = null
-        if (uri == null) return@rememberLauncherForActivityResult
+        if (uri == null || cloudId.isNullOrBlank()) return@rememberLauncherForActivityResult
         scope.launch {
             runCatching {
-                val payload = if (cloudId != null) {
-                    driveEngine.downloadCloudBackupJson(cloudId).getOrThrow()
-                } else {
-                    repo.exportSyncSnapshot().payloadJson
-                }
+                val payload = driveEngine.downloadCloudBackupJson(cloudId).getOrThrow()
                 withContext(Dispatchers.IO) {
                     context.contentResolver.openOutputStream(uri)?.use { out ->
                         out.write(payload.toByteArray(Charsets.UTF_8))
                     }
                 }
             }.onSuccess {
-                statusMessage = if (cloudId != null) "Latest cloud snapshot downloaded." else "Full workspace backup exported cleanly."
+                statusMessage = "Latest cloud snapshot downloaded."
+                haptics.attendanceSuccess()
+            }.onFailure {
+                statusMessage = "Download failed: ${it.message}"
+            }
+        }
+    }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            runCatching {
+                val payload = repo.exportSyncSnapshot().payloadJson
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(payload.toByteArray(Charsets.UTF_8))
+                    }
+                }
+            }.onSuccess {
+                statusMessage = "Full workspace backup exported cleanly."
                 haptics.attendanceSuccess()
             }.onFailure {
                 statusMessage = "Export failed: ${it.message}"
@@ -820,7 +839,7 @@ fun SettingsScreen(
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 Text(
-                                    "LATEST CLOUD SNAPSHOT",
+                                    if (latest.name.startsWith("semester_device_")) "LATEST DEVICE SNAPSHOT" else "LATEST CLOUD SNAPSHOT",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     fontWeight = FontWeight.Bold,
@@ -855,7 +874,7 @@ fun SettingsScreen(
                                             onClick = {
                                                 pendingCloudDownloadId = latest.fileId
                                                 val stamp = latest.modifiedTime.take(10).ifBlank { "latest" }
-                                                exportLauncher.launch("semester_cloud_$stamp.json")
+                                                cloudExportLauncher.launch("semester_cloud_$stamp.json")
                                             },
                                         )
                                         GlassSecondaryButton(
@@ -863,17 +882,7 @@ fun SettingsScreen(
                                             icon = Icons.Rounded.Restore,
                                             accentTint = SemesterColors.BrandCobalt,
                                             contentPadding = PaddingValues(horizontal = 11.dp, vertical = 7.dp),
-                                            onClick = {
-                                                scope.launch {
-                                                    driveEngine.restoreCloudBackup(latest.fileId, replaceAll = false)
-                                                        .onSuccess {
-                                                            statusMessage = "Restored latest snapshot from Google Drive."
-                                                            haptics.attendanceSuccess()
-                                                            onWorkspaceUpdated()
-                                                        }
-                                                        .onFailure { statusMessage = it.message }
-                                                }
-                                            },
+                                            onClick = { pendingCloudRestore = latest },
                                         )
                                     }
                                 }
@@ -1038,6 +1047,36 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    pendingCloudRestore?.let { snap ->
+        AlertDialog(
+            onDismissRequest = { pendingCloudRestore = null },
+            title = { Text("Restore Cloud Snapshot", fontWeight = FontWeight.Bold) },
+            text = { Text("Merge ${snap.name} into your local workspace? Newer local edits and deletions are preserved.") },
+            confirmButton = {
+                GradientButton(
+                    text = "Merge Snapshot",
+                    onClick = {
+                        pendingCloudRestore = null
+                        scope.launch {
+                            driveEngine.restoreCloudBackup(snap.fileId, replaceAll = false)
+                                .onSuccess {
+                                    statusMessage = "Merged latest snapshot from Google Drive."
+                                    haptics.attendanceSuccess()
+                                    onWorkspaceUpdated()
+                                }
+                                .onFailure { statusMessage = it.message }
+                        }
+                    },
+                )
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingCloudRestore = null }) { Text("Cancel") }
+            },
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(24.dp),
+        )
     }
 
     pendingImportJson?.let { raw ->
