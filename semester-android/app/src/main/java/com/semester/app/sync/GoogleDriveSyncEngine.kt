@@ -569,6 +569,13 @@ class GoogleDriveSyncEngine private constructor(
         }
     }
 
+    suspend fun downloadCloudBackupJson(fileId: String): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val token = ensureValidAccessToken()
+            downloadFileText(token, fileId)
+        }
+    }
+
     suspend fun restoreCloudBackup(fileId: String, replaceAll: Boolean = false): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             val token = ensureValidAccessToken()

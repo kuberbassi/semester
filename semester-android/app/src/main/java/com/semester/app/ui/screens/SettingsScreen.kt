@@ -109,9 +109,9 @@ import kotlin.math.roundToInt
 
 enum class SettingsTab(val label: String) {
     PROFILE("Profile"),
-    DATA("Sync"),
-    AI("AI Keys"),
+    AI("AI & Keys"),
     ACTIVITY("Activity"),
+    DATA("Data"),
 }
 
 @Composable
@@ -140,6 +140,12 @@ fun SettingsScreen(
     var course by remember(profile.id, profile.course) { mutableStateOf(profile.course) }
     var branch by remember(profile.id, profile.branch) { mutableStateOf(profile.branch) }
     var batch by remember(profile.id, profile.batch) { mutableStateOf(profile.batch) }
+    var currentSem by remember(selectedSemester) { mutableIntStateOf(selectedSemester) }
+    val wsPrefs = remember { context.getSharedPreferences("semester_workspace_prefs", android.content.Context.MODE_PRIVATE) }
+    var institutionMode by remember { mutableStateOf(wsPrefs.getString("institution_mode", "ggsipu") ?: "ggsipu") }
+    var gradingScale by remember { mutableStateOf(wsPrefs.getString("grading_scale", "cbcs10") ?: "cbcs10") }
+    var totalSemesters by remember { mutableIntStateOf(wsPrefs.getInt("total_semesters", 8).coerceIn(4, 12)) }
+    var pendingCloudDownloadId by remember { mutableStateOf<String?>(null) }
     var picture by remember(profile.id, profile.picture) { mutableStateOf(profile.picture) }
     var threshold by remember(profile.id, profile.attendanceThreshold) { mutableFloatStateOf(profile.attendanceThreshold.toFloat()) }
     var warningThreshold by remember(profile.id, profile.warningThreshold) { mutableFloatStateOf(profile.warningThreshold.toFloat()) }
@@ -205,17 +211,23 @@ fun SettingsScreen(
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json"),
     ) { uri ->
+        val cloudId = pendingCloudDownloadId
+        pendingCloudDownloadId = null
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             runCatching {
-                val bundle = repo.exportSyncSnapshot()
+                val payload = if (cloudId != null) {
+                    driveEngine.downloadCloudBackupJson(cloudId).getOrThrow()
+                } else {
+                    repo.exportSyncSnapshot().payloadJson
+                }
                 withContext(Dispatchers.IO) {
                     context.contentResolver.openOutputStream(uri)?.use { out ->
-                        out.write(bundle.payloadJson.toByteArray(Charsets.UTF_8))
+                        out.write(payload.toByteArray(Charsets.UTF_8))
                     }
                 }
             }.onSuccess {
-                statusMessage = "Full workspace backup exported cleanly."
+                statusMessage = if (cloudId != null) "Latest cloud snapshot downloaded." else "Full workspace backup exported cleanly."
                 haptics.attendanceSuccess()
             }.onFailure {
                 statusMessage = "Export failed: ${it.message}"
@@ -502,6 +514,87 @@ fun SettingsScreen(
                                 }
                                 OutlinedTextField(value = batch, onValueChange = { batch = it }, label = { Text("Batch (e.g. 2025-29)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
 
+                                Text("Semester: Sem $currentSem", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    (1..totalSemesters).chunked(4).forEach { rowSems ->
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            rowSems.forEach { sem ->
+                                                val selected = currentSem == sem
+                                                Box(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .clip(RoundedCornerShape(12.dp))
+                                                        .background(if (selected) SemesterColors.BrandCobalt else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+                                                        .border(1.dp, if (selected) SemesterColors.BrandCobalt else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
+                                                        .clickable {
+                                                            haptics.crownTick()
+                                                            currentSem = sem
+                                                        }
+                                                        .padding(vertical = 9.dp),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    Text(
+                                                        "Sem $sem",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                                    )
+                                                }
+                                            }
+                                            repeat(4 - rowSems.size) { Spacer(Modifier.weight(1f)) }
+                                        }
+                                    }
+                                }
+
+                                Text("University & Grading", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+                                Text("Portal Mode", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                RubberSegment(
+                                    options = listOf(
+                                        SegmentOption("ggsipu", "GGSIPU"),
+                                        SegmentOption("universal", "Universal"),
+                                    ),
+                                    selected = institutionMode,
+                                    onSelect = { next ->
+                                        haptics.focusSnap()
+                                        institutionMode = next
+                                        wsPrefs.edit().putString("institution_mode", next).apply()
+                                        statusMessage = "Portal mode updated."
+                                    },
+                                    fillWidth = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                Text("Grading Scale", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                RubberSegment(
+                                    options = listOf(
+                                        SegmentOption("cbcs10", "10-pt CBCS"),
+                                        SegmentOption("gpa4", "4.0 GPA"),
+                                        SegmentOption("percent", "%"),
+                                    ),
+                                    selected = gradingScale,
+                                    onSelect = { next ->
+                                        haptics.focusSnap()
+                                        gradingScale = next
+                                        wsPrefs.edit().putString("grading_scale", next).apply()
+                                        statusMessage = "Grading scale updated."
+                                    },
+                                    fillWidth = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                Text("Program Length: $totalSemesters semesters", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                RubberSegment(
+                                    options = listOf(4, 6, 8, 10, 12).map { SegmentOption(it, "$it") },
+                                    selected = totalSemesters,
+                                    onSelect = { next ->
+                                        haptics.focusSnap()
+                                        totalSemesters = next
+                                        if (currentSem > next) currentSem = next
+                                        wsPrefs.edit().putInt("total_semesters", next).apply()
+                                        statusMessage = "Program length set to $next semesters."
+                                    },
+                                    fillWidth = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+
                                 if (picture.isNotBlank()) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         GlassSecondaryButton(
@@ -564,7 +657,7 @@ fun SettingsScreen(
                                                 course = course.trim(),
                                                 branch = branch.trim(),
                                                 batch = batch.trim(),
-                                                currentSemester = selectedSemester,
+                                                currentSemester = currentSem,
                                                 attendanceThreshold = threshold.roundToInt(),
                                                 warningThreshold = warningThreshold.roundToInt(),
                                             )
@@ -716,37 +809,74 @@ fun SettingsScreen(
                     }
 
                     if (cloudBackups.isNotEmpty()) {
-                        items(cloudBackups.take(5), key = { it.fileId }) { item ->
-                            Row(
+                        val latest = cloudBackups.first()
+                        item(key = "latest_cloud_snapshot") {
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 20.dp, vertical = 4.dp)
-                                    .liquidGlass(shape = RoundedCornerShape(16.dp))
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
+                                    .liquidGlass(shape = RoundedCornerShape(18.dp))
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(item.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(item.modifiedTime.take(19).replace("T", " "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                GlassSecondaryButton(
-                                    text = "Restore",
-                                    icon = Icons.Rounded.Restore,
-                                    accentTint = SemesterColors.BrandCobalt,
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
-                                    onClick = {
-                                        scope.launch {
-                                            driveEngine.restoreCloudBackup(item.fileId, replaceAll = false)
-                                                .onSuccess {
-                                                    statusMessage = "Smart-merged ${item.name} cleanly."
-                                                    haptics.attendanceSuccess()
-                                                    onWorkspaceUpdated()
-                                                }
-                                                .onFailure { statusMessage = it.message }
-                                        }
-                                    },
+                                Text(
+                                    "LATEST CLOUD SNAPSHOT",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.8.sp,
                                 )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            latest.modifiedTime.take(19).replace("T", " "),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            latest.name,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        GlassSecondaryButton(
+                                            text = "Download",
+                                            contentPadding = PaddingValues(horizontal = 11.dp, vertical = 7.dp),
+                                            onClick = {
+                                                pendingCloudDownloadId = latest.fileId
+                                                val stamp = latest.modifiedTime.take(10).ifBlank { "latest" }
+                                                exportLauncher.launch("semester_cloud_$stamp.json")
+                                            },
+                                        )
+                                        GlassSecondaryButton(
+                                            text = "Restore",
+                                            icon = Icons.Rounded.Restore,
+                                            accentTint = SemesterColors.BrandCobalt,
+                                            contentPadding = PaddingValues(horizontal = 11.dp, vertical = 7.dp),
+                                            onClick = {
+                                                scope.launch {
+                                                    driveEngine.restoreCloudBackup(latest.fileId, replaceAll = false)
+                                                        .onSuccess {
+                                                            statusMessage = "Restored latest snapshot from Google Drive."
+                                                            haptics.attendanceSuccess()
+                                                            onWorkspaceUpdated()
+                                                        }
+                                                        .onFailure { statusMessage = it.message }
+                                                }
+                                            },
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

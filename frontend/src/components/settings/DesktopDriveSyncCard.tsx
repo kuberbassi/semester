@@ -82,7 +82,7 @@ const DesktopDriveSyncCard: React.FC<Props> = ({ showToast }) => {
                 if (refreshed) {
                     authService.storeUser(refreshed);
                     const sem = Number(refreshed.current_semester || refreshed.semester || 0);
-                    if (sem >= 1 && sem <= 8) {
+                    if (sem >= 1 && sem <= 12) {
                         localStorage.setItem('zenith_semester', String(sem));
                     }
                 }
@@ -186,9 +186,9 @@ const DesktopDriveSyncCard: React.FC<Props> = ({ showToast }) => {
                 </div>
 
                 {linked && (
-                    <label
+                    <div
                         data-tooltip="Lossless 2-way auto-sync: uploads edits 3 seconds after changes and merges mobile edits automatically"
-                        className="flex items-center justify-between gap-3 rounded-2xl bg-on-surface/[0.03] border border-on-surface/[0.07] px-4 py-3 cursor-pointer"
+                        className="flex items-center justify-between gap-3 rounded-2xl bg-on-surface/[0.03] border border-on-surface/[0.07] px-4 py-3"
                     >
                         <span>
                             <span className="block text-xs font-bold text-on-surface">Smart 2-way auto-sync</span>
@@ -200,58 +200,72 @@ const DesktopDriveSyncCard: React.FC<Props> = ({ showToast }) => {
                                 {status?.last_error ? ` · ${status.last_error}` : ''}
                             </span>
                         </span>
-                        <input
-                            type="checkbox"
-                            className="h-4 w-4 accent-indigo-500"
-                            checked={!!status?.auto_sync_enabled}
-                            onChange={(e) =>
+                        <button
+                            type="button"
+                            role="switch"
+                            aria-checked={!!status?.auto_sync_enabled}
+                            aria-label="Smart 2-way auto-sync"
+                            disabled={busy}
+                            onClick={() =>
                                 void run(
-                                    () => desktopDb.driveSetAutoSync(e.target.checked),
-                                    e.target.checked ? 'Auto-sync on' : 'Auto-sync off'
+                                    () => desktopDb.driveSetAutoSync(!status?.auto_sync_enabled),
+                                    !status?.auto_sync_enabled ? 'Auto-sync on' : 'Auto-sync off'
                                 )
                             }
-                        />
-                    </label>
+                            className={`no-fluid relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors cursor-pointer disabled:opacity-50 ${
+                                status?.auto_sync_enabled
+                                    ? 'bg-primary border-primary'
+                                    : 'bg-on-surface/[0.12] border-on-surface/[0.14]'
+                            }`}
+                        >
+                            <span
+                                className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                                    status?.auto_sync_enabled ? 'translate-x-6' : 'translate-x-1'
+                                }`}
+                            />
+                        </button>
+                    </div>
                 )}
 
-                {linked && backups.length > 0 && (
-                    <div className="pt-3 border-t border-on-surface/[0.07] space-y-1.5 max-h-[170px] overflow-y-auto custom-scrollbar">
-                        <p className="text-[10px] font-bold uppercase text-on-surface-variant/60 tracking-wider">
-                            Cloud snapshots
-                        </p>
-                        {backups.map((b) => (
+                {linked && backups.length > 0 && (() => {
+                    const latest = backups[0];
+                    return (
+                        <div className="pt-3 border-t border-on-surface/[0.07] space-y-1.5">
+                            <p className="text-[10px] font-bold uppercase text-on-surface-variant/60 tracking-wider">
+                                Latest cloud snapshot
+                            </p>
                             <div
-                                key={b.id}
+                                key={latest.id}
                                 className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-on-surface/[0.03] border border-on-surface/[0.07] text-xs"
                             >
                                 <span className="font-semibold text-on-surface">
-                                    {new Date(b.created_at).toLocaleString()}{' '}
+                                    {new Date(latest.created_at).toLocaleString()}{' '}
                                     <span className="text-[10px] text-on-surface-variant/60">
-                                        ({(b.size / 1024).toFixed(1)} KB)
+                                        ({(latest.size / 1024).toFixed(1)} KB)
                                     </span>
                                 </span>
                                 <span className="flex gap-1.5">
                                     <button
                                         disabled={busy}
-                                        onClick={() => void download(b.id, b.created_at)}
-                                        data-tooltip="Save this cloud snapshot JSON to your Downloads folder"
+                                        onClick={() => void download(latest.id, latest.created_at)}
+                                        data-tooltip="Save the latest cloud snapshot JSON to your Downloads folder"
                                         className="no-fluid h-7 px-3 text-[11px] font-bold border border-on-surface/[0.11] rounded-full cursor-pointer hover:border-primary/35 hover:text-primary transition-colors"
                                     >
                                         Download
                                     </button>
                                     <button
                                         disabled={busy}
-                                        onClick={() => void restore(b.id)}
-                                        data-tooltip="Replace local workspace with this cloud snapshot (takes safety backup first)"
+                                        onClick={() => void restore(latest.id)}
+                                        data-tooltip="Replace local workspace with the latest cloud snapshot (takes safety backup first)"
                                         className="no-fluid h-7 px-3 text-[11px] font-bold btn-gradient rounded-full cursor-pointer"
                                     >
                                         Restore
                                     </button>
                                 </span>
                             </div>
-                        ))}
-                    </div>
-                )}
+                        </div>
+                    );
+                })()}
             </div>
         </div>
     );
