@@ -28,6 +28,7 @@ import {
     SlidersHorizontal,
 } from 'lucide-react';
 import { IPU_GRADE_POINTS, getIpuGradePoints } from '@/lib/ipuGrades';
+import Select from '@/components/ui/Select';
 import type { User } from '@/types';
 import type { IpuResultMetrics, IpuResultSubject, IpuResultsData, IpuSemesterMeta, IpuStudentProfile } from '@/types/ipuResults';
 
@@ -1076,26 +1077,24 @@ const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
                                             </td>
                                             <td className="px-4 py-3 text-center font-semibold text-on-surface tabular-nums whitespace-nowrap">
                                                 {isEditingCr && onUpdateCredit ? (
-                                                    <select
-                                                        autoFocus
-                                                        aria-label={`Credits for ${sub.code || sub.name}`}
-                                                        defaultValue={String(sub.credits ?? 0)}
-                                                        onBlur={() => setEditingCreditKey(null)}
-                                                        onChange={(e) => {
-                                                            const next = parseInt(e.target.value, 10);
-                                                            setEditingCreditKey(null);
-                                                            if (!Number.isNaN(next) && next !== Number(sub.credits ?? 0)) {
-                                                                void onUpdateCredit(Number(sub._semester || selectedSem || 1), String(sub.code || ''), String(sub.name || ''), next);
-                                                            }
-                                                        }}
-                                                        className="h-6 px-1.5 rounded-lg bg-surface border border-primary/45 text-xs font-bold text-on-surface outline-none cursor-pointer"
-                                                    >
-                                                        {[0, 1, 2, 3, 4, 5, 6].map((c) => (
-                                                            <option key={c} value={c}>
-                                                                {c} Cr
-                                                            </option>
-                                                        ))}
-                                                    </select>
+                                                    <div className="inline-block w-[84px] text-left">
+                                                        <Select
+                                                            aria-label={`Credits for ${sub.code || sub.name}`}
+                                                            value={String(sub.credits ?? 0)}
+                                                            options={[0, 1, 2, 3, 4, 5, 6].map((c) => ({
+                                                                value: String(c),
+                                                                label: `${c} Cr`,
+                                                            }))}
+                                                            onChange={(e) => {
+                                                                const next = parseInt(e.target.value, 10);
+                                                                setEditingCreditKey(null);
+                                                                if (!Number.isNaN(next) && next !== Number(sub.credits ?? 0)) {
+                                                                    void onUpdateCredit(Number(sub._semester || selectedSem || 1), String(sub.code || ''), String(sub.name || ''), next);
+                                                                }
+                                                            }}
+                                                            className="h-7 px-2.5 text-xs rounded-lg"
+                                                        />
+                                                    </div>
                                                 ) : onUpdateCredit ? (
                                                     <button
                                                         type="button"
